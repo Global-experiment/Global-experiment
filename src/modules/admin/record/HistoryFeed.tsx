@@ -378,7 +378,7 @@ export function HistoryEvent({
   onChanged: () => void;
   /** On the History page: the record this event is about (its title, linked), named in the sentence. */
   subject?: ReactNode;
-  /** On the History page: the event's ⋮ menu (Report issue, Send feedback). */
+  /** The event's ⋮ menu (Report issue, Send feedback; EventMenu.tsx), on the History page and in record panels. */
   menu?: ReactNode;
 }) {
   const page = subject ? historyPageHeadline(item, entity) : null;
@@ -386,7 +386,7 @@ export function HistoryEvent({
   const oneLine = item.action === "viewed" || item.action === "archived" || item.action === "restored";
   return (
     <li data-history-item={item.action} className={`border-b border-line px-2 ${oneLine ? "py-2" : "pt-2 pb-3"}`}>
-      {/* A div, not a p: the History page's ⋮ menu (a popover) sits in this line. */}
+      {/* A div, not a p: the event's ⋮ menu (a popover) sits in this line. */}
       <div className="flex items-start gap-2 text-meta">
         <AccountAvatar name={item.actor.label} size={16} className="mt-px" />
         <span className="min-w-0 flex-1">

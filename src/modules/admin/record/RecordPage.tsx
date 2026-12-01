@@ -10,6 +10,7 @@ import { useAdminData } from "../api/useAdminData";
 import { AdminIcon, type AdminIconName } from "../ui/adminIcons";
 import { AdminButton, focusRing } from "../ui/controls";
 import { PanelButton, useAdminTitle } from "../ui/RecordForm";
+import { EventMenu } from "./EventMenu";
 import { HistoryEvent } from "./HistoryFeed";
 import { cameFromAdminPage } from "./navigationMemory";
 import { useLeaveGuard } from "./useLeaveGuard";
@@ -157,7 +158,7 @@ export function RecordPage({
               ) : (
                 <RecordPanelTop actions={actions!} history={entity ? history : undefined} panelExtra={panelExtra} panelTop={panelTop} />
               )}
-              {entity ? <HistoryList entity={entity} history={history} entityNoun={entityNoun} recordLink={recordLink} /> : null}
+              {entity ? <HistoryList entity={entity} history={history} entityNoun={entityNoun} recordLink={recordLink} title={title || entityNoun} /> : null}
             </aside>
           ) : null}
         </>
@@ -263,11 +264,14 @@ function HistoryList({
   history,
   entityNoun,
   recordLink,
+  title,
 }: {
   entity: { type: HistoryEntityType; id: string };
   history: HistoryData;
   entityNoun: string;
   recordLink?: (id: string) => string;
+  /** The record, as the events' ⋮ menus name it. */
+  title: string;
 }) {
   const path = `/history/${entity.type}/${entity.id}`;
   const viewed = useRef<string | null>(null);
@@ -300,7 +304,14 @@ function HistoryList({
         ) : (
           <ol aria-label="History, newest first" className="border-t border-line">
             {history.data.items.map((item) => (
-              <HistoryEvent key={item.id} item={item} entity={entityNoun} recordLink={recordLink} onChanged={reload} />
+              <HistoryEvent
+                key={item.id}
+                item={item}
+                entity={entityNoun}
+                recordLink={recordLink}
+                onChanged={reload}
+                menu={<EventMenu eventId={item.id} title={title} />}
+              />
             ))}
           </ol>
         )}

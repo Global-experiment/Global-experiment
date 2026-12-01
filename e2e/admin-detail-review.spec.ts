@@ -338,7 +338,7 @@ test("Monitoring → History: full width, '<actor> <action> <entry title>' linke
   const [listBox, mainBox] = [await box(list), await box(page.locator("[data-history-page]"))];
   expect(Math.abs(listBox.width - mainBox.width)).toBeLessThanOrEqual(1);
 
-  await event.getByRole("button", { name: /More options for this event/ }).click();
+  await event.getByRole("button", { name: /Actions for this event/ }).click();
   const menu = page.getByRole("dialog", { name: "Event options" });
   await expect(menu.getByRole("link")).toHaveText(["Report issue", "Send feedback"]);
   await expect(menu.getByRole("link", { name: "Report issue" })).toHaveAttribute("href", /^\/issue\?source=%2Fadmin%2Fhistory%3Fevent%3D/);
