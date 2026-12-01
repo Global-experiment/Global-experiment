@@ -192,7 +192,12 @@ describe("feedbacks and issues", () => {
     });
 
     it("keeps the visitor's picks tied to the kind they chose, in the database itself", async () => {
-      const [row] = await t.db.insert(submissions).values({ kind: "feedback", submittedKind: "feedback", body: "Database rule check." }).returning();
+      // A fixed past time: the database's now() has microseconds and the API's clock milliseconds, so in the same
+      // millisecond this row would otherwise sort newer than the submissions the admin tests send next.
+      const [row] = await t.db
+        .insert(submissions)
+        .values({ kind: "feedback", submittedKind: "feedback", body: "Database rule check.", submittedAt: new Date("2026-01-01T00:00:00Z") })
+        .returning();
       await refusedBy(t.db.insert(submissionTypeLinks).values({ submissionId: row!.id, kind: "feedback", typeKey: "crash" }), "submission_type_links_type_fk");
       await refusedBy(
         t.db.insert(submissionTypeLinks).values({ submissionId: row!.id, kind: "issue", typeKey: "crash" }),
