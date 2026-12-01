@@ -48,14 +48,12 @@ don't change until the client lifts the hold.
 ## 2. Order of work (agreed)
 
 1. **Feedbacks and issues, v0.1, with automatic qualification.**
-   - The public composers save submissions.
-   - The admin lists them and qualifies each one (type, categories, status,
-     significance, routing to expertise). Qualification is suggested
-     automatically, and a person confirms it.
-   - Needs first: the status list (Q6), the scores (Q7), the provider for
-     the automatic qualification (Q12) and public summaries (Q31).
-   - The public write endpoint gets rate limits, size limits and bot
-     controls.
+   - **Done (2026-12-01):** the public composers save submissions, behind
+     rate limits, size limits and a bot check (ADR 023); the admin lists
+     them and qualifies each one (type, status, significance, routing to
+     expertise, decision comment), with History.
+   - **Still to come:** the automatic qualification, which suggests and a
+     person confirms (provider, Q12), and public summaries (Q31).
 2. **Information notes.** News posts on the public site, edited in the
    admin as CMS documents of a new kind (data-model §5), with versions,
    publication and History like Documentation (Q34).

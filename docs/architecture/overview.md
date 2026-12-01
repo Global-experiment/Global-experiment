@@ -81,6 +81,7 @@ tables.
 | **Accounts and roles** | Admin identities, sessions, roles, permissions, invitation links, profiles | `admin_users`, `admin_sessions`, `admin_roles`, `admin_permissions`, `admin_role_permissions`, `admin_invitations`, `admin_tokens`, `admin_user_expertise`, `admin_user_pictures` | `/api/admin/auth/*`, `/api/admin/accounts`, `/api/admin/invitations`, `/api/admin/profile` | Accounts; user card; Profile settings | `/admin/login`, `/admin/join`, `/admin/welcome`, `/admin/reset-password` | Expertise, Files, Audit (no People link, decision 018) |
 | **Audit / History** | Who changed what, when; before/after; comments and views | `audit_events`, `record_comments`, `record_views` | written by every module's service; `/api/admin/history/*` | History; History panel on record pages | none | — (used by all) |
 | **Imports** | People and Organizations only, from CSV (ADR 016): column and value matching, check, import, report | `import_runs` | `/api/admin/imports/*` | People / Organizations → More options → Import CSV; Imports page; report pages | none | Directory |
+| **Feedbacks and issues** | What visitors send from Send feedback and Report issue; the admins qualify it: kind, feedback or issue type, expertise, status, significance score, decision comment | `submissions`, `submission_types`, `submission_statuses`, `submission_type_links`, `submission_expertise` (§6) | public `/api/feedback/*` (bot check, ADR 023), `/api/admin/feedback` | Feedbacks and issues (list, record); every History event's ⋮ menu | `/feedback`, `/issue` | Taxonomy, Audit |
 | **Settings** | Typed settings and feature flags with environment defaults | `settings` | read by the modules; public donation config | none yet (changed by the owner outside the admin) | Donate page reads public flags | — |
 
 **Planned** (not in the admin menu until they are live, ADR 024; order in
@@ -88,7 +89,6 @@ the roadmap):
 
 | Module | Purpose | Tables (data-model) | Admin pages | Public pages |
 |---|---|---|---|---|
-| **Feedbacks and issues** | Public submissions, automatic qualification, decisions | `submissions`, `submission_types`, `submission_type_links`, `submission_statuses`, `submission_expertise` (§6) | Feedbacks and issues (after Home) | Send feedback, Report issue composers (shells today) |
 | **Information notes** | News posts on the public site | CMS documents of a new kind (§5), not a new module | to be designed | Information notes section |
 | **Waitlist** | Email sign-ups for the launch | `waitlist_entries` (§7) | Waitlist | `/waitlist` (shell today) |
 | **Messages and Emails** | Inbound mail linked to people; outbound delivery log | `mailboxes`, `mail_threads`, `mail_messages`, `email_outbox` (§8) | Messages; Emails | `/contribute` (address only) |
