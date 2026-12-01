@@ -124,6 +124,7 @@ test.describe("signed in", () => {
     // Live modules only (ADR 024): no "Coming soon" rows, each page once.
     await expect(nav(page).getByRole("link")).toHaveText([
       "Home",
+      "Feedbacks and issues",
       "Documentation",
       "Treasury",
       "People",
@@ -161,6 +162,7 @@ test.describe("signed in", () => {
       .evaluateAll((links) => links.map((link) => link.querySelector("svg[data-icon]")?.getAttribute("data-icon")));
     expect(glyphs).toEqual([
       "home",
+      "lightbulb",
       "insert_drive_file",
       "toll",
       "groups_2",
@@ -246,8 +248,8 @@ test.describe("signed in", () => {
     await expect(people).toHaveAttribute("title", "People");
     await expect(people).toHaveAttribute("aria-current", "page");
     const home = await box(nav(page).getByRole("link", { name: "Home" }));
-    const documentation = await box(nav(page).getByRole("link", { name: "Documentation" }));
-    expect([home.x, home.y, home.width, home.height, documentation.y]).toEqual([4, 88, 32, 32, 128]);
+    const feedback = await box(nav(page).getByRole("link", { name: "Feedbacks and issues" }));
+    expect([home.x, home.y, home.width, home.height, feedback.y]).toEqual([4, 88, 32, 32, 128]);
     // Collapsed user card: the picture only, centred on the rail; no Sign out (client, 2026-11-24).
     const profile = sidebar.getByRole("link", { name: "e2e-owner" });
     await expect(profile.locator("[data-avatar-initial]")).toHaveAttribute("data-avatar-initial", "e");
@@ -364,7 +366,7 @@ test.describe("signed in", () => {
     await search.fill("zzz");
     await expect(nav(page).getByRole("status")).toHaveText("No menu items match.");
     await search.press("Escape");
-    await expect(nav(page).getByRole("link")).toHaveCount(12);
+    await expect(nav(page).getByRole("link")).toHaveCount(13);
     await nav(page).getByRole("link", { name: "Organizations" }).click();
     await expect(page).toHaveURL(/\/admin\/organizations$/);
     const active = nav(page).locator("[aria-current=page]");

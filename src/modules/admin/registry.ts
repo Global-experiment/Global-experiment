@@ -7,8 +7,7 @@ import type { AdminIconName } from "./ui/adminIcons";
  * no "Coming soon" rows and each page listed once. A module joins the menu
  * by being listed here with `active: true` once its pages exist; until then
  * it is either not listed or listed with `active: false`, and no route
- * answers for it. Feedbacks and issues goes after Home when it is live.
- * Each module names the permission that shows it: the menu only lists what
+ * answers for it. Each module names the permission that shows it: the menu only lists what
  * the signed-in role can read.
  */
 export interface AdminModule {
@@ -27,6 +26,7 @@ export interface AdminModule {
 
 export const ADMIN_MODULES: AdminModule[] = [
   { key: "home", label: "Home", icon: "home", href: "/admin/home", permission: "cms.read", active: true },
+  { key: "feedback", label: "Feedbacks and issues", icon: "lightbulb", href: "/admin/feedback", permission: "feedback.read", active: true },
   { key: "documentation", label: "Documentation", icon: "insert_drive_file", href: "/admin/documentation", permission: "cms.read", active: true },
   { key: "treasury", label: "Treasury", icon: "toll", href: "/admin/treasury", permission: "treasury.read", active: true },
   { key: "people", label: "People", icon: "groups_2", href: "/admin/people", permission: "directory.read", active: true, alsoActiveOn: ["/admin/imports"] },

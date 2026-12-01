@@ -1,0 +1,288 @@
+import { existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_ADMIN } from "./admin-credentials";
+
+/**
+ * Feedbacks and issues, part 2 (OPS-20, OPS-21, OPS-84, OPS-145), through the real stack: the list
+ * (Feedbacks and issues.pdf p8), the record (p9 Issue, p10 Feedback), "New submission" and the history
+ * events' ⋮ menu opening the website's forms, and the unsaved-changes modal. Each run sends its own two
+ * submissions through the public intake (the API's test token, TURNSTILE_FIXTURE), with a text of its own:
+ * the test database keeps them (archive only).
+ */
+test.skip(!process.env.E2E_ADMIN_ENABLED, "TEST_DATABASE_URL isn't configured, so the admin stack isn't running.");
+test.describe.configure({ mode: "serial" });
+
+const SHOTS = "test-results/figma";
+mkdirSync(SHOTS, { recursive: true });
+const FRAME = { width: 1440, height: 920 };
+const TABLET = { width: 1024, height: 768 };
+/** Sessions the other admin suites saved (same owner, same API): logins are rate-limited. */
+const SAVED_SESSIONS = ["admin-treasury", "admin-figma", "admin-table", "admin-directory-v2", "admin"].map((name) => `test-results/.auth/${name}.json`);
+const RUN = Date.now().toString(36);
+const FEEDBACK_TEXT = `Add a shortcut to search (${RUN}).`;
+const ISSUE_TEXT = `Language menu fails to open (${RUN}).`;
+
+let page: Page;
+const rows = () => page.locator("tbody tr");
+
+async function axe() {
+  const violations = (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze()).violations.map(
+    (violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`,
+  );
+  expect(violations).toEqual([]);
+}
+
+/** Dark (the default) and light, each checked with axe and captured. */
+async function bothThemes(name: string) {
+  await axe();
+  await page.screenshot({ path: join(SHOTS, `${name}-dark.png`) });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await axe();
+  await page.screenshot({ path: join(SHOTS, `${name}-light.png`) });
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+}
+
+/** What a visitor sends from the website's form (the API's test token stands in for the bot check). */
+async function send(kind: "feedback" | "issue", message: string, types: string[]) {
+  const origin = new URL(page.url()).origin;
+  const response = await page.request.post("/api/feedback/submissions", {
+    data: { kind, message, types, sourcePage: "/treasury", locale: "en-GB", token: "fixture-pass" },
+    headers: { origin },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+}
+
+async function openSubmission(text: string) {
+  await page.goto(`/admin/feedback?q=${encodeURIComponent(text)}`);
+  await expect(rows()).toHaveCount(1);
+  await rows().first().getByRole("link").first().click();
+  await expect(page).toHaveURL(/\/admin\/feedback\/[0-9a-f-]{36}$/);
+  await expect(page.locator('[data-property="Submission text"]')).toContainText(text);
+  await expect(page.locator("[data-record-panel] [data-counter=views]")).not.toContainText("–");
+}
+
+test.beforeAll(async ({ browser }, testInfo) => {
+  // The first visits compile their routes in `next dev`.
+  test.setTimeout(180_000);
+  for (const state of [...SAVED_SESSIONS.filter((path) => existsSync(path)), undefined]) {
+    const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, viewport: FRAME, storageState: state });
+    page = await context.newPage();
+    await page.goto("/admin/people");
+    const signIn = page.getByRole("heading", { name: /^Sign in/ });
+    await expect(signIn.or(rows().first())).toBeVisible({ timeout: 30_000 });
+    if (!(await signIn.isVisible())) break;
+    if (state) {
+      await context.close();
+      continue;
+    }
+    await page.getByLabel("Email address").fill(E2E_ADMIN.email);
+    await page.getByLabel("Password", { exact: true }).fill(E2E_ADMIN.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(rows().first()).toBeVisible({ timeout: 30_000 });
+    break;
+  }
+  await send("feedback", FEEDBACK_TEXT, ["enhancement", "content_suggestion"]);
+  await send("issue", ISSUE_TEXT, ["functional_bug"]);
+});
+
+test.afterAll(async () => {
+  await page.context().close();
+});
+
+test("the menu lists Feedbacks and issues after Home, with the lightbulb, and highlights it on its pages", async () => {
+  await page.goto("/admin/feedback");
+  const nav = page.getByRole("navigation", { name: "Admin" });
+  await expect(nav.getByRole("link").nth(1)).toHaveText("Feedbacks and issues");
+  const row = nav.getByRole("link", { name: "Feedbacks and issues" });
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await expect(row.locator("svg[data-icon]")).toHaveAttribute("data-icon", "lightbulb");
+});
+
+test("the list (p8): title, New submission, the tabs, search, sort and filters, the columns", async () => {
+  await page.goto("/admin/feedback");
+  await expect(page.getByRole("heading", { name: "Feedbacks and issues", level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle(/Feedbacks and issues/);
+  await expect(page.getByRole("button", { name: "New submission" })).toBeVisible();
+  const views = page.getByRole("group", { name: "Views" });
+  await expect(views.getByRole("button", { name: "All submissions" })).toHaveAttribute("aria-pressed", "true");
+  await expect(views.getByRole("button", { name: "Feedback", exact: true })).toBeVisible();
+  await expect(views.getByRole("button", { name: "Issues" })).toBeVisible();
+  // Newest first (p8: "Submitted at ↓").
+  await expect(page.getByRole("button", { name: /Last submitted at first/ })).toBeVisible();
+  const headers = await page.locator("thead th").allInnerTexts();
+  expect(headers.map((header) => header.trim()).slice(0, 6)).toEqual([
+    "Submission text",
+    "Translation",
+    "Bot score",
+    "AI significance score",
+    "AI comment",
+    "Status",
+  ]);
+  // Both of this run's submissions, the issue (sent last) first.
+  await page.getByRole("searchbox", { name: "Search submissions" }).fill(RUN);
+  await expect(rows()).toHaveCount(2);
+  await expect(rows().nth(0)).toContainText(ISSUE_TEXT);
+  await expect(rows().nth(1)).toContainText(FEEDBACK_TEXT);
+  await expect(rows().nth(0)).toContainText("New");
+  await bothThemes("feedback-p08-list-1440");
+
+  // The tabs are the kind.
+  await views.getByRole("button", { name: "Issues" }).click();
+  await expect(page).toHaveURL(/filter=kind%3Ais%3Aissue/);
+  await page.getByRole("searchbox", { name: "Search submissions" }).fill(RUN);
+  await expect(rows()).toHaveCount(1);
+  await expect(rows().first()).toContainText(ISSUE_TEXT);
+  await views.getByRole("button", { name: "Feedback", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search submissions" }).fill(RUN);
+  await expect(rows()).toHaveCount(1);
+  await expect(rows().first()).toContainText(FEEDBACK_TEXT);
+
+  // Status "is empty" = new, through the filter popover.
+  await page.goto(`/admin/feedback?q=${RUN}&filter=status%3Ais_empty`);
+  await expect(rows()).toHaveCount(2);
+  await page.setViewportSize(TABLET);
+  await expect(rows().first()).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBe(0);
+  await page.screenshot({ path: join(SHOTS, "feedback-p08-list-1024-dark.png") });
+  await page.setViewportSize(FRAME);
+});
+
+test("New submission (OPS-84) opens the website's forms with this list as their page", async () => {
+  await page.goto("/admin/feedback");
+  await page.getByRole("button", { name: "New submission" }).click();
+  const menu = page.getByRole("dialog", { name: "New submission" });
+  await expect(menu.getByRole("link")).toHaveText(["Send feedback", "Report issue"]);
+  await expect(menu.getByRole("link", { name: "Send feedback" })).toHaveAttribute("href", "/feedback?source=%2Fadmin%2Ffeedback");
+  await expect(menu.getByRole("link", { name: "Report issue" })).toHaveAttribute("href", "/issue?source=%2Fadmin%2Ffeedback");
+  await axe();
+  await menu.getByRole("link", { name: "Report issue" }).click();
+  await expect(page).toHaveURL(/\/issue\?source=%2Fadmin%2Ffeedback$/);
+  await expect(page.getByRole("heading", { name: "Report an issue" })).toBeVisible();
+});
+
+test("the record (p9 Issue): what was sent, the qualification, where it came from; one Submit changes, one History event", async () => {
+  await openSubmission(ISSUE_TEXT);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Issue");
+  const field = (label: string) => page.locator(`[data-property="${label}"]`);
+  await expect(field("Sent as")).toContainText("Issue · Functional bug");
+  await expect(field("Translation")).toContainText("—");
+  await expect(field("Source page").getByRole("link")).toHaveAttribute("href", "/treasury");
+  await expect(field("Locale")).toContainText("en-GB");
+  await expect(field("Feedback issue ID")).toContainText(/^\s*Feedback issue ID\s*\d+\s*$/);
+  // The Issue type pills are the issue types only.
+  const issueType = page.getByRole("group", { name: "Issue type" });
+  await expect(issueType.getByRole("button", { name: "Visual bug" })).toBeVisible();
+  await expect(issueType.getByRole("button", { name: "Enhancement" })).toHaveCount(0);
+  await bothThemes("feedback-p09-issue-1440");
+
+  await issueType.getByRole("button", { name: "Visual bug" }).click();
+  await page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" }).click();
+  const score = page.getByLabel("Significance score");
+  await score.fill("8.25");
+  await score.blur();
+  await expect(field("Significance score").getByRole("alert")).toHaveText("Use a number from 0 to 10, with at most one decimal (like 8.2).");
+  await score.fill("8.2");
+  await expect(field("Significance score").getByRole("alert")).toHaveCount(0);
+  await page.getByLabel("Decision comment").fill("Reproducible: route to the roadmap.");
+  await pickExpertise("UX research");
+  await page.getByRole("button", { name: "Submit changes" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Issue updated" })).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/feedback(\?|$)/);
+
+  await openSubmission(ISSUE_TEXT);
+  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { name: "Visual bug" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Significance score")).toHaveValue("8.2");
+  const updated = page.locator("[data-history-scroll] [data-history-item=updated]");
+  await expect(updated).toHaveCount(1);
+  await expect(updated).toContainText("Decision comment");
+  // The score keeps its decimal in the History too.
+  await expect(updated.getByText("8.2", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-record-panel] [data-counter=edits]")).toContainText("1");
+});
+
+async function pickExpertise(name: string) {
+  const picker = page.locator('[data-relation-picker="expertise"]');
+  await picker.locator("input[role=combobox]").fill(name);
+  await picker.locator('ul[aria-label$="results"]').getByRole("button", { name, exact: false }).first().click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-property="Expertise"]')).toContainText(name);
+}
+
+test("a new kind (p10 Feedback): its own type list; Discard puts the issue back", async () => {
+  await openSubmission(ISSUE_TEXT);
+  await page.getByRole("group", { name: "Type", exact: true }).getByRole("button", { name: "Feedback" }).click();
+  await expect(page.getByRole("group", { name: "Issue type" })).toHaveCount(0);
+  const feedbackType = page.getByRole("group", { name: "Feedback type" });
+  await expect(feedbackType.getByRole("button", { name: "Enhancement" })).toBeVisible();
+  await expect(feedbackType.getByRole("button", { pressed: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.locator("[data-record-panel]").getByRole("button", { name: "Discard changes" }).click();
+  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { name: "Visual bug" })).toHaveAttribute("aria-pressed", "true");
+
+  await openSubmission(FEEDBACK_TEXT);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Feedback");
+  await expect(page.locator('[data-property="Sent as"]')).toContainText("Feedback · Enhancement · Content suggestion");
+  await bothThemes("feedback-p10-feedback-1440");
+});
+
+test("archive and restore (ADR 017): the Archived view, never deleted", async () => {
+  await openSubmission(FEEDBACK_TEXT);
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Feedback archived" })).toBeVisible();
+  await expect(page.locator("header").getByText("Archived", { exact: true })).toBeVisible();
+  await page.goto(`/admin/feedback?q=${encodeURIComponent(FEEDBACK_TEXT)}`);
+  await expect(page.getByText("No submissions match this search or these filters.")).toBeVisible();
+  await expect(rows()).toHaveCount(0);
+  await page.goto(`/admin/feedback?view=archived&q=${encodeURIComponent(FEEDBACK_TEXT)}`);
+  await expect(rows()).toHaveCount(1);
+  await rows().first().getByRole("link").first().click();
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Feedback restored" })).toBeVisible();
+  await page.goto(`/admin/feedback?q=${encodeURIComponent(FEEDBACK_TEXT)}`);
+  await expect(rows()).toHaveCount(1);
+});
+
+test("a record's history events have the ⋮ menu too (OPS-84): Report issue and Send feedback, about that event", async () => {
+  await openSubmission(ISSUE_TEXT);
+  const event = page.locator("[data-history-scroll] [data-history-item]").first();
+  await event.getByRole("button", { name: /Actions for this event/ }).click();
+  const menu = page.getByRole("dialog", { name: "Event options" });
+  await expect(menu.getByRole("link")).toHaveText(["Report issue", "Send feedback"]);
+  await expect(menu.getByRole("link", { name: "Report issue" })).toHaveAttribute("href", /^\/issue\?source=%2Fadmin%2Fhistory%3Fevent%3D[^&]+$/);
+  await axe();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
+test("the unsaved-changes modal (OPS-145) on a submission: Stay, then Submit changes from the modal", async () => {
+  await openSubmission(FEEDBACK_TEXT);
+  await page.getByLabel("Decision comment").fill("Useful: keep for the roadmap review.");
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "History" }).click();
+  const modal = page.getByRole("dialog", { name: "Unsaved changes" });
+  await expect(modal).toBeVisible();
+  await expect(modal.getByRole("button")).toHaveText(["Submit changes", "Discard changes", "Stay"]);
+  await axe();
+  await page.screenshot({ path: join(SHOTS, "feedback-unsaved-modal-1440-dark.png") });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await axe();
+  await page.screenshot({ path: join(SHOTS, "feedback-unsaved-modal-1440-light.png") });
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+  await modal.getByRole("button", { name: "Stay" }).click();
+  await expect(page).toHaveURL(/\/admin\/feedback\/[0-9a-f-]{36}$/);
+
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "History" }).click();
+  await modal.getByRole("button", { name: "Submit changes" }).click();
+  await expect(page).toHaveURL(/\/admin\/history/);
+  await expect(page.getByRole("status").filter({ hasText: "Feedback updated" })).toBeVisible();
+  // The History page names the submission by its number and kind, linked to it.
+  await page.goto("/admin/history?entity=submission");
+  const subject = page.locator("[data-history-subject]").first();
+  await expect(subject).toHaveText(/^#\d+ · Feedback$/);
+  await expect(subject).toHaveAttribute("href", /^\/admin\/feedback\/[0-9a-f-]{36}$/);
+});

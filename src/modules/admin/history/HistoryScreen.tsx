@@ -27,6 +27,7 @@ const ENTITY_LABELS: Record<string, string> = {
   access_grant: "Permissions",
   admin_user: "Accounts",
   cms_document: "Home and Documentation",
+  submission: "Feedbacks and issues",
 };
 
 const SOURCE_LABELS: Record<string, string> = { admin: "Admin", import: "Import", stripe: "Stripe", system: "System" };
@@ -58,6 +59,8 @@ function recordHref(entity: HistoryListItem["entity"], action: string, meta: His
       return `/admin/accounts/${entity.id}`;
     case "cms_document":
       return entity.label === "Home" ? "/admin/home/manage" : `/admin/documentation/${entity.id}`;
+    case "submission":
+      return `/admin/feedback/${entity.id}`;
     default:
       return undefined;
   }
@@ -72,6 +75,7 @@ const NOUN: Record<string, string> = {
   admin_user: "account",
   admin_invitation: "invitation link",
   cms_document: "document",
+  submission: "submission",
 };
 
 /** A day picked in the viewer's own calendar → the instant it starts there (to = the next day's start, excluded). */

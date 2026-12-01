@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { formatDateOnly, formatShortDateTime } from "@/shared/format/dates";
-import { formatInteger } from "@/shared/format/numbers";
+import { formatDecimal } from "@/shared/format/numbers";
 import { Timestamp, useViewerTimeZone } from "@/shared/format/Timestamp";
 import { adminApi, AdminApiError } from "../api/client";
 import type { HistoryChange, HistoryFieldKind, HistoryItem, HistoryValue } from "../api/types";
@@ -44,7 +44,8 @@ function Scalar({ value, kind, struck, timeZone }: { value: HistoryValue; kind: 
   if (typeof value === "object" && value !== null && !Array.isArray(value))
     return <span className={`${pill} ${struck ? "text-text-muted line-through" : ""}`}>{value.label}</span>;
   if (typeof value === "boolean") return <span className={tone}>{value ? "Yes" : "No"}</span>;
-  if (typeof value === "number") return <span className={`${tone} tabular-nums`}>{formatInteger(value)}</span>;
+  // Whole numbers stay whole (relevance scores); a significance score keeps its decimal (8.2).
+  if (typeof value === "number") return <span className={`${tone} tabular-nums`}>{formatDecimal(value)}</span>;
   const text = String(value);
   if (kind === "date") return <span className={tone}>{formatDateOnly(text)}</span>;
   if (kind === "datetime") return <span className={tone}>{formatShortDateTime(text, timeZone)}</span>;
