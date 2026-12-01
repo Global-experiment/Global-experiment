@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { reportHref } from "@/shared/navigation/sourcePage";
+import { useEffect, useRef } from "react";
 import type { Page, HistoryListItem } from "../api/types";
 import { useAdminData } from "../api/useAdminData";
+import { EventMenu } from "../record/EventMenu";
 import { HistoryEvent } from "../record/HistoryFeed";
 import { grantedWhat } from "../record/historyText";
-import { AdminIcon } from "../ui/adminIcons";
-import { AdminButton, ChipSelect, focusRing, Popover, StatusMessage } from "../ui/controls";
+import { AdminButton, ChipSelect, focusRing, StatusMessage } from "../ui/controls";
 import { DateField } from "../ui/RecordForm";
 
 const PAGE_SIZE = 50;
@@ -28,6 +27,7 @@ const ENTITY_LABELS: Record<string, string> = {
   access_grant: "Permissions",
   admin_user: "Accounts",
   cms_document: "Home and Documentation",
+  submission: "Feedbacks and issues",
 };
 
 const SOURCE_LABELS: Record<string, string> = { admin: "Admin", import: "Import", stripe: "Stripe", system: "System" };
@@ -59,6 +59,8 @@ function recordHref(entity: HistoryListItem["entity"], action: string, meta: His
       return `/admin/accounts/${entity.id}`;
     case "cms_document":
       return entity.label === "Home" ? "/admin/home/manage" : `/admin/documentation/${entity.id}`;
+    case "submission":
+      return `/admin/feedback/${entity.id}`;
     default:
       return undefined;
   }
@@ -73,47 +75,8 @@ const NOUN: Record<string, string> = {
   admin_user: "account",
   admin_invitation: "invitation link",
   cms_document: "document",
+  submission: "submission",
 };
-
-/**
- * An event's ⋮ menu (client, 2026-10-23): Report issue and Send feedback,
- * the website's own forms, opened with this event as the page they're about.
- */
-function EventMenu({ eventId, title }: { eventId: string; title: string }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const source = `/admin/history?event=${encodeURIComponent(eventId)}`;
-  const item = `flex h-8 w-full items-center gap-2 rounded-control px-2 text-body whitespace-nowrap text-text-primary hover:bg-surface-raised ${focusRing}`;
-  return (
-    <span className="relative shrink-0">
-      <button
-        ref={trigger}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`More options for this event on ${title}`}
-        onClick={() => setOpen((value) => !value)}
-        className={`flex cursor-pointer rounded-control text-text-muted hover:text-text-primary ${focusRing}`}
-      >
-        <AdminIcon name="more_vert" />
-      </button>
-      <Popover
-        open={open}
-        onClose={() => setOpen(false)}
-        triggerRef={trigger}
-        label="Event options"
-        className="top-[calc(100%+4px)] right-0 flex min-w-40 flex-col p-1"
-      >
-        <Link href={reportHref("issue", source)} onClick={() => setOpen(false)} className={item}>
-          Report issue
-        </Link>
-        <Link href={reportHref("feedback", source)} onClick={() => setOpen(false)} className={item}>
-          Send feedback
-        </Link>
-      </Popover>
-    </span>
-  );
-}
 
 /** A day picked in the viewer's own calendar → the instant it starts there (to = the next day's start, excluded). */
 function dayStart(day: string, plusDays = 0): string {

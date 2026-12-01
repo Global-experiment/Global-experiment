@@ -239,6 +239,16 @@ export function ReadOnlyValue({ children }: { children: ReactNode }) {
   return <span className="flex h-8 items-center px-2 text-body text-text-primary">{children}</span>;
 }
 
+/** A read-only text of several lines (a submission's text), its line breaks kept; `muted` for the intake's notes. */
+export function ReadOnlyText({ children, muted = false }: { children: ReactNode; muted?: boolean }) {
+  return <p className={`min-h-8 px-2 py-1.5 text-body break-words whitespace-pre-wrap ${muted ? "text-text-muted" : "text-text-primary"}`}>{children}</p>;
+}
+
+/** The full-width rule between a record's groups of fields (Feedbacks and issues.pdf p9–p10). */
+export function RecordDivider() {
+  return <hr className="-mx-2 border-line" />;
+}
+
 /** An admin as the record shows them (Last edited by, Created by): the generic profile picture and the bold name. */
 export function PersonChip({ name }: { name: string }) {
   return (

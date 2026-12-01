@@ -10,6 +10,7 @@ import { useAdminData } from "../api/useAdminData";
 import { AdminIcon, type AdminIconName } from "../ui/adminIcons";
 import { AdminButton, focusRing } from "../ui/controls";
 import { PanelButton, useAdminTitle } from "../ui/RecordForm";
+import { EventMenu } from "./EventMenu";
 import { HistoryEvent } from "./HistoryFeed";
 import { cameFromAdminPage } from "./navigationMemory";
 import { useLeaveGuard } from "./useLeaveGuard";
@@ -39,7 +40,8 @@ export interface RecordActions {
  *
  * No autosave: nothing is saved until "Submit changes", which then returns
  * to the previous page with a toast. "Discard changes" restores the record;
- * leaving with unsaved changes asks first (useLeaveGuard).
+ * leaving with unsaved changes asks first, in a modal that can submit,
+ * discard or stay (useLeaveGuard, OPS-145).
  *
  * `readOnly` (a role that can read but not edit, Delivery 2): the panel
  * keeps the counters and the history, without the edit actions.
@@ -81,7 +83,7 @@ export function RecordPage({
 }) {
   useAdminTitle(title);
   const router = useRouter();
-  const guard = useLeaveGuard(actions?.dirty ?? false);
+  const guard = useLeaveGuard(actions?.dirty ?? false, actions && !readOnly ? { submit: actions.submit, discard: actions.discard } : undefined);
   // One read of the history for the counters and the list.
   const history = useAdminData<RecordHistory>(entity ? `/history/${entity.type}/${entity.id}` : null);
   const { reload } = history;
@@ -115,50 +117,53 @@ export function RecordPage({
 
   return (
     // Prototype: the header sits over the fields only; the panel runs the full height beside them.
-    <form onSubmit={(event) => void submit(event)} noValidate className="flex h-full min-h-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-10 shrink-0 items-center gap-2 px-2">
-          <Link href={backHref} aria-label={`Back to ${backLabel}`} title={`Back to ${backLabel}`} className={`flex rounded-control ${focusRing}`}>
-            <AdminIcon name="arrow_back" />
-          </Link>
-          {/* Loading (no actions yet): an empty heading, not "Untitled". */}
-          <h1 className="min-w-0 truncate text-body font-bold">{title || (actions || readOnly ? "Untitled" : "")}</h1>
-          {actions?.archived ? <span className="rounded-full px-2 text-meta text-text-muted ring-1 ring-line">Archived</span> : null}
-        </header>
-        <div data-record-main className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-6">
-          {readOnly ? (
-            // Every field inert at once; links (linked records, chips) still open.
-            <fieldset disabled className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
-              {children}
-            </fieldset>
-          ) : (
-            <div className="flex flex-col gap-4">{children}</div>
-          )}
-        </div>
-      </div>
-      <>
-        {actions || (readOnly && entity) ? (
-          <aside
-            data-record-panel
-            aria-label="Record actions and history"
-            className="flex w-[clamp(280px,calc((100vw-240px)/3),400px)] shrink-0 flex-col shadow-[-1px_0_0_0_var(--color-line)]"
-          >
+    <>
+      {guard.prompt}
+      <form onSubmit={(event) => void submit(event)} noValidate className="flex h-full min-h-0">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-10 shrink-0 items-center gap-2 px-2">
+            <Link href={backHref} aria-label={`Back to ${backLabel}`} title={`Back to ${backLabel}`} className={`flex rounded-control ${focusRing}`}>
+              <AdminIcon name="arrow_back" />
+            </Link>
+            {/* Loading (no actions yet): an empty heading, not "Untitled". */}
+            <h1 className="min-w-0 truncate text-body font-bold">{title || (actions || readOnly ? "Untitled" : "")}</h1>
+            {actions?.archived ? <span className="rounded-full px-2 text-meta text-text-muted ring-1 ring-line">Archived</span> : null}
+          </header>
+          <div data-record-main className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-6">
             {readOnly ? (
-              <div data-record-panel-top className="shrink-0 px-2 pt-2">
-                <p className="flex h-8 items-center gap-1 text-body text-text-muted">
-                  <AdminIcon name="lock" />
-                  View only — your role can&rsquo;t edit this {entityNoun}.
-                </p>
-                {entity ? <Counters history={history} /> : null}
-              </div>
+              // Every field inert at once; links (linked records, chips) still open.
+              <fieldset disabled className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+                {children}
+              </fieldset>
             ) : (
-              <RecordPanelTop actions={actions!} history={entity ? history : undefined} panelExtra={panelExtra} panelTop={panelTop} />
+              <div className="flex flex-col gap-4">{children}</div>
             )}
-            {entity ? <HistoryList entity={entity} history={history} entityNoun={entityNoun} recordLink={recordLink} /> : null}
-          </aside>
-        ) : null}
-      </>
-    </form>
+          </div>
+        </div>
+        <>
+          {actions || (readOnly && entity) ? (
+            <aside
+              data-record-panel
+              aria-label="Record actions and history"
+              className="flex w-[clamp(280px,calc((100vw-240px)/3),400px)] shrink-0 flex-col shadow-[-1px_0_0_0_var(--color-line)]"
+            >
+              {readOnly ? (
+                <div data-record-panel-top className="shrink-0 px-2 pt-2">
+                  <p className="flex h-8 items-center gap-1 text-body text-text-muted">
+                    <AdminIcon name="lock" />
+                    View only — your role can&rsquo;t edit this {entityNoun}.
+                  </p>
+                  {entity ? <Counters history={history} /> : null}
+                </div>
+              ) : (
+                <RecordPanelTop actions={actions!} history={entity ? history : undefined} panelExtra={panelExtra} panelTop={panelTop} />
+              )}
+              {entity ? <HistoryList entity={entity} history={history} entityNoun={entityNoun} recordLink={recordLink} title={title || entityNoun} /> : null}
+            </aside>
+          ) : null}
+        </>
+      </form>
+    </>
   );
 }
 
@@ -259,11 +264,14 @@ function HistoryList({
   history,
   entityNoun,
   recordLink,
+  title,
 }: {
   entity: { type: HistoryEntityType; id: string };
   history: HistoryData;
   entityNoun: string;
   recordLink?: (id: string) => string;
+  /** The record, as the events' ⋮ menus name it. */
+  title: string;
 }) {
   const path = `/history/${entity.type}/${entity.id}`;
   const viewed = useRef<string | null>(null);
@@ -296,7 +304,14 @@ function HistoryList({
         ) : (
           <ol aria-label="History, newest first" className="border-t border-line">
             {history.data.items.map((item) => (
-              <HistoryEvent key={item.id} item={item} entity={entityNoun} recordLink={recordLink} onChanged={reload} />
+              <HistoryEvent
+                key={item.id}
+                item={item}
+                entity={entityNoun}
+                recordLink={recordLink}
+                onChanged={reload}
+                menu={<EventMenu eventId={item.id} title={title} />}
+              />
             ))}
           </ol>
         )}

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { formatDateOnly, formatShortDateTime } from "@/shared/format/dates";
-import { formatInteger } from "@/shared/format/numbers";
+import { formatDecimal } from "@/shared/format/numbers";
 import { Timestamp, useViewerTimeZone } from "@/shared/format/Timestamp";
 import { adminApi, AdminApiError } from "../api/client";
 import type { HistoryChange, HistoryFieldKind, HistoryItem, HistoryValue } from "../api/types";
@@ -44,7 +44,8 @@ function Scalar({ value, kind, struck, timeZone }: { value: HistoryValue; kind: 
   if (typeof value === "object" && value !== null && !Array.isArray(value))
     return <span className={`${pill} ${struck ? "text-text-muted line-through" : ""}`}>{value.label}</span>;
   if (typeof value === "boolean") return <span className={tone}>{value ? "Yes" : "No"}</span>;
-  if (typeof value === "number") return <span className={`${tone} tabular-nums`}>{formatInteger(value)}</span>;
+  // Whole numbers stay whole (relevance scores); a significance score keeps its decimal (8.2).
+  if (typeof value === "number") return <span className={`${tone} tabular-nums`}>{formatDecimal(value)}</span>;
   const text = String(value);
   if (kind === "date") return <span className={tone}>{formatDateOnly(text)}</span>;
   if (kind === "datetime") return <span className={tone}>{formatShortDateTime(text, timeZone)}</span>;
@@ -378,7 +379,7 @@ export function HistoryEvent({
   onChanged: () => void;
   /** On the History page: the record this event is about (its title, linked), named in the sentence. */
   subject?: ReactNode;
-  /** On the History page: the event's ⋮ menu (Report issue, Send feedback). */
+  /** The event's ⋮ menu (Report issue, Send feedback; EventMenu.tsx), on the History page and in record panels. */
   menu?: ReactNode;
 }) {
   const page = subject ? historyPageHeadline(item, entity) : null;
@@ -386,7 +387,7 @@ export function HistoryEvent({
   const oneLine = item.action === "viewed" || item.action === "archived" || item.action === "restored";
   return (
     <li data-history-item={item.action} className={`border-b border-line px-2 ${oneLine ? "py-2" : "pt-2 pb-3"}`}>
-      {/* A div, not a p: the History page's ⋮ menu (a popover) sits in this line. */}
+      {/* A div, not a p: the event's ⋮ menu (a popover) sits in this line. */}
       <div className="flex items-start gap-2 text-meta">
         <AccountAvatar name={item.actor.label} size={16} className="mt-px" />
         <span className="min-w-0 flex-1">

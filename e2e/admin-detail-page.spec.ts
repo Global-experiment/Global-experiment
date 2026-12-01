@@ -9,7 +9,7 @@ import { E2E_ADMIN } from "./admin-credentials";
  * right panel (Duplicate, Submit changes, More options, Views and Edits
  * fixed; only the History scrolls), every history event the admin can
  * cause, masking and the private note, comments, no autosave with the
- * leave confirmation, archive/restore/permanent delete, the same panel on
+ * unsaved-changes modal, archive/restore/permanent delete, the same panel on
  * organizations and Treasury entries, Monitoring → History, and the
  * formatting rules (docs/architecture/formatting.md).
  *
@@ -25,7 +25,7 @@ mkdirSync(SHOTS, { recursive: true });
 const FRAME = { width: 1440, height: 920 };
 /** Sessions the other admin suites saved (same owner, same API), freshest first: logins are rate-limited. */
 const SAVED_SESSIONS = ["admin-treasury", "admin-figma", "admin-table", "admin-directory-v2", "admin"].map((name) => `test-results/.auth/${name}.json`);
-const LEAVE_MESSAGE = "You have changes that aren't submitted. Leave this page and lose them?";
+const LEAVE_MESSAGE = "You have changes that aren't submitted. What do you want to do?";
 /** The owner as the history names them (no display name: the email's local part). */
 const ACTOR = E2E_ADMIN.email.split("@")[0]!;
 
@@ -185,38 +185,62 @@ test("added and cleared fields; one-field headlines", async () => {
   await expect(cleared).toContainText("Not set");
 });
 
-test("no autosave: leaving with changes asks first; Discard restores; nothing is saved without Submit", async () => {
+test("no autosave: leaving with changes opens the unsaved-changes modal (OPS-145): Stay, Discard changes or Submit changes", async () => {
   await openPerson("Dana Detailed");
   await page.getByLabel("Name", { exact: true }).fill("Not saved");
+  const modal = page.getByRole("dialog", { name: "Unsaved changes" });
 
-  // Dismiss: stay, with the edit.
-  page.once("dialog", (dialog) => {
-    expect(dialog.message()).toBe(LEAVE_MESSAGE);
-    void dialog.dismiss();
-  });
+  // Stay: the modal closes, the edit is still there, nothing navigated.
   await page.locator("#admin-sidebar").getByRole("link", { name: "Organizations" }).first().click();
+  await expect(modal).toBeVisible();
+  await expect(modal).toContainText(LEAVE_MESSAGE);
+  await expect(modal.getByRole("button")).toHaveText(["Submit changes", "Discard changes", "Stay"]);
+  // Submit changes is the primary action, and the one focused.
+  await expect(modal.getByRole("button", { name: "Submit changes" })).toBeFocused();
+  await expect(modal.getByRole("button", { name: "Submit changes" })).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await modal.getByRole("button", { name: "Stay" }).click();
+  await expect(modal).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/people\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Not saved");
-
-  // The back arrow asks too; accepting leaves without saving.
-  page.once("dialog", (dialog) => void dialog.accept());
+  // Esc is Stay too.
   await page.getByRole("link", { name: "Back to People" }).click();
+  await expect(modal).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(modal).toBeHidden();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Not saved");
+
+  // Discard changes: leaves for the link's page without saving.
+  await page.getByRole("link", { name: "Back to People" }).click();
+  await modal.getByRole("button", { name: "Discard changes" }).click();
   await expect(page).toHaveURL(/\/admin\/people(\?|$)/);
   await openPerson("Dana Detailed");
 
+  // Submit changes: saves (one History event), then goes where the link pointed.
+  const note = `Saved from the unsaved-changes modal ${Date.now().toString(36)}`;
+  await page.getByLabel("Description").fill(note);
+  await page.locator("#admin-sidebar").getByRole("link", { name: "Organizations" }).first().click();
+  await modal.getByRole("button", { name: "Submit changes" }).click();
+  await expect(page).toHaveURL(/\/admin\/organizations(\?|$)/);
+  await expect(page.getByRole("status").filter({ hasText: "People updated" })).toBeVisible();
+  await openPerson("Dana Detailed");
+  await expect(page.getByLabel("Description")).toHaveValue(note);
+  await expect(items().filter({ hasText: note })).toHaveCount(1);
+
+  // A change that can't be saved: Submit changes keeps the page, with the reason shown.
+  await page.getByLabel("Name", { exact: true }).fill("");
+  await page.getByRole("link", { name: "Back to People" }).click();
+  await modal.getByRole("button", { name: "Submit changes" }).click();
+  await expect(modal).toBeHidden();
+  await expect(page).toHaveURL(/\/admin\/people\/[0-9a-f-]{36}$/);
+  await expect(page.getByText("Name is required.")).toBeVisible();
+
   // Discard (More options) puts the saved values back; then leaving doesn't ask.
-  await page.getByLabel("Name", { exact: true }).fill("Not saved either");
   await page.getByRole("button", { name: "More options" }).click();
-  await page.getByRole("button", { name: "Discard changes" }).click();
+  await page.locator("[data-record-panel]").getByRole("button", { name: "Discard changes" }).click();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Dana Detailed");
-  let asked = false;
-  page.once("dialog", (dialog) => {
-    asked = true;
-    void dialog.dismiss();
-  });
   await page.getByRole("link", { name: "Back to People" }).click();
   await expect(page).toHaveURL(/\/admin\/people(\?|$)/);
-  expect(asked).toBe(false);
+  await expect(modal).toHaveCount(0);
 });
 
 test("comments: add, edit and delete your own; every version stays in the history", async () => {

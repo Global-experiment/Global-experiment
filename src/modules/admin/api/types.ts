@@ -486,8 +486,54 @@ export interface TreasuryOptions {
 
 export const formatEntryNumber = (number: number) => `EXP-${number}`;
 
+// ---- Feedbacks and issues (mirrors apps/api/src/feedback/feedback.contracts.ts) ----
+
+export type SubmissionKind = "feedback" | "issue";
+
+export interface SubmissionTypeEntry extends VocabularyEntry {
+  kind: SubmissionKind;
+  description: string;
+}
+
+export interface FeedbackOptions {
+  kinds: VocabularyEntry[];
+  types: SubmissionTypeEntry[];
+  statuses: VocabularyEntry[];
+}
+
+export interface Submission {
+  id: string;
+  /** "Feedback issue ID". */
+  number: number;
+  kind: SubmissionKind;
+  /** What the visitor sent it as (an admin may reclassify it). */
+  submittedKind: SubmissionKind;
+  body: string;
+  /** The types the visitor picked, as sent. */
+  pickedTypes: VocabularyEntry[];
+  sourcePage: string | null;
+  locale: string | null;
+  submittedAt: string;
+  externalSubmissionId: string | null;
+  translation: string | null;
+  botScore: number | null;
+  aiSignificanceScore: number | null;
+  aiComment: string | null;
+  aiNote: string | null;
+  /** The admins' feedback or issue type. */
+  type: VocabularyEntry | null;
+  /** Null = new. */
+  status: VocabularyEntry | null;
+  expertise: { id: string; name: string }[];
+  significanceScore: number | null;
+  decisionComment: string | null;
+  /** "Last edited at": the last admin edit (the submission time until then). */
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
 /** The record types that have a detail page with a history. */
-export type HistoryEntityType = "person" | "organization" | "treasury_entry" | "service" | "access_grant" | "admin_user" | "cms_document";
+export type HistoryEntityType = "person" | "organization" | "treasury_entry" | "service" | "access_grant" | "admin_user" | "cms_document" | "submission";
 
 /** `content`: a Home or Documentation content change — the blocks removed (before) and added (after), as { id: "h2:3", label: text }. */
 export type HistoryFieldKind = "text" | "email" | "url" | "number" | "date" | "datetime" | "boolean" | "select" | "relation" | "content";

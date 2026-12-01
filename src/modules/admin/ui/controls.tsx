@@ -16,14 +16,18 @@ export const focusRing = "focus-visible:outline focus-visible:outline-2 focus-vi
 /** The same ring drawn inside the box, for rows in a scrolling list, whose edge would clip a ring drawn outside. */
 export const focusRingInset = "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text-primary";
 
-const buttonClasses = `inline-flex h-6 shrink-0 cursor-pointer items-center gap-2 rounded-control bg-surface-base px-2 text-body font-bold whitespace-nowrap text-text-primary ring-1 ring-line disabled:cursor-not-allowed disabled:text-text-muted ${focusRing}`;
+const buttonShape = `inline-flex h-6 shrink-0 cursor-pointer items-center gap-2 rounded-control px-2 text-body font-bold whitespace-nowrap ring-1 disabled:cursor-not-allowed ${focusRing}`;
+const buttonClasses = `${buttonShape} bg-surface-base text-text-primary ring-line disabled:text-text-muted`;
 
-type ButtonProps = ComponentProps<"button"> & { icon?: AdminIconName; leading?: ReactNode };
+/** The primary action (the sign-in page's filled button): the strongest foreground as its fill. */
+const primaryClasses = `${buttonShape} bg-inverse-surface text-inverse-content ring-inverse-surface disabled:opacity-70`;
 
-/** Header/footer action button (figma.pdf p40 "New people": 24px, icon 8px in, 8px gap). */
-export function AdminButton({ icon, leading, children, className = "", type = "button", ...rest }: ButtonProps) {
+type ButtonProps = ComponentProps<"button"> & { icon?: AdminIconName; leading?: ReactNode; primary?: boolean };
+
+/** Header/footer action button (figma.pdf p40 "New people": 24px, icon 8px in, 8px gap); `primary` fills it. */
+export function AdminButton({ icon, leading, children, className = "", type = "button", primary = false, ...rest }: ButtonProps) {
   return (
-    <button type={type} className={`${buttonClasses} ${className}`} {...rest}>
+    <button type={type} className={`${primary ? primaryClasses : buttonClasses} ${className}`} {...rest}>
       {leading ?? (icon ? <AdminIcon name={icon} /> : null)}
       {children}
     </button>
