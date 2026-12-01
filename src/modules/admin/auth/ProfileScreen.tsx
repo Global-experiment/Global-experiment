@@ -104,7 +104,8 @@ export function ProfileScreen({ admin }: { admin: AdminPrincipal }) {
       ids(draft.expertise) !== ids(base.expertise) ||
       draft.timeZone !== base.timeZone ||
       draft.appearance !== base.appearance);
-  const guard = useLeaveGuard(dirty);
+  // save and discard are function declarations below: the prompt calls them only once the profile is loaded.
+  const guard = useLeaveGuard(dirty, { submit: () => save(), discard: () => discard() });
 
   // The appearance previews as soon as it's picked; leaving with it unsaved puts the saved one back.
   const savedAppearance = useRef<Appearance | undefined>(undefined);
@@ -132,14 +133,15 @@ export function ProfileScreen({ admin }: { admin: AdminPrincipal }) {
   }
 
   const set = <Key extends keyof Draft>(key: Key, value: Draft[Key]) => setEdit({ version, draft: { ...draft, [key]: value } });
-  const discard = () => {
+  function discard() {
     setEdit(null);
     setError(null);
-  };
+  }
 
-  async function save(event?: React.FormEvent) {
+  /** True when the changes were saved. */
+  async function save(event?: React.FormEvent): Promise<boolean> {
     event?.preventDefault();
-    if (!dirty || busy) return;
+    if (!dirty || busy) return false;
     setBusy("saving");
     setError(null);
     const body: Record<string, unknown> = {};
@@ -155,8 +157,10 @@ export function ProfileScreen({ admin }: { admin: AdminPrincipal }) {
       profile.reload();
       toast("Profile updated");
       router.refresh(); // the user card, appearance and time zone come from the session (layout)
+      return true;
     } catch (caught) {
       setError(failure(caught, "Couldn't save."));
+      return false;
     } finally {
       setBusy(null);
     }
@@ -269,6 +273,7 @@ export function ProfileScreen({ admin }: { admin: AdminPrincipal }) {
 
   return (
     <RecordLayout backHref="/admin" backLabel="the admin" title="Profile settings" panel={panel}>
+      {guard.prompt}
       <form id="profile-form" onSubmit={(event) => void save(event)} noValidate className="flex flex-col gap-4">
         {error ? <StatusMessage tone="error">{error}</StatusMessage> : null}
         <PropertyRow icon="title" label="Display name" htmlFor="profile-display-name">

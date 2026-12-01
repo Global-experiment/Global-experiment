@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Highlight } from "@/shared/ui/Highlight";
 import { adminApi, AdminApiError } from "../api/client";
 import { NO_ROLE_LABEL, ROLE_OPTIONS, type Account, type Invitation } from "../api/types";
@@ -14,6 +14,7 @@ import type { ListField } from "../table/fields";
 import type { SortRule } from "../table/listState";
 import { SavedViews, type SavedView } from "../table/SavedViews";
 import { AdminButton, StatusMessage } from "../ui/controls";
+import { CloseButton, Modal } from "../ui/Modal";
 import { formatPanelDate } from "../ui/RecordForm";
 import { OneTimeLinkBox } from "./OneTimeLink";
 
@@ -62,35 +63,6 @@ const VIEWS: SavedView[] = [
 ];
 
 const failure = (caught: unknown, fallback: string) => (caught instanceof AdminApiError ? (caught.issues[0]?.message ?? caught.message) : fallback);
-
-/** A modal of the Accounts page, open at once; Esc or a button of its dialog form closes it. */
-function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    dialog.current?.showModal();
-  }, []);
-  return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      onClose={onClose}
-      className={`m-auto ${wide ? "w-[640px]" : "w-[520px]"} max-w-[calc(100vw-32px)] rounded-control border border-line bg-surface-base p-3 text-body text-text-primary backdrop:bg-black/60`}
-    >
-      <h2 id={titleId} className="font-bold">
-        {title}
-      </h2>
-      {children}
-    </dialog>
-  );
-}
-
-/** The modal's closing button: a dialog form closes its dialog. */
-const CloseButton = ({ children }: { children: ReactNode }) => (
-  <form method="dialog" className="flex justify-end">
-    <AdminButton type="submit">{children}</AdminButton>
-  </form>
-);
 
 /**
  * "New invitation link" (OPS-141): no email, no role asked — opening the
