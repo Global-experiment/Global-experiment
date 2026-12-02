@@ -2,10 +2,13 @@
 
 ## Status
 
-Proposed — 2026-12-02 (OPS-20, OPS-21). The provider, the model and the
-level descriptions are the maintainer's proposals to the client (Q7, Q12),
-still awaiting his confirmation; each one is a setting or a single file, so
-changing it changes no code. Fills in the AI layer of the overview (§3.5).
+Proposed — 2026-12-02 (OPS-20, OPS-21), with the client's corrections of
+2026-12-02. The provider, the model and the level descriptions are the
+maintainer's proposals to the client (Q7, Q12), still awaiting his
+confirmation; the AI comment's length and the advice are pending his
+answer. Each of these is a setting, a constant or a block of its own, so
+changing it touches one place. Fills in the AI layer of the overview
+(§3.5).
 
 ## Context
 
@@ -14,29 +17,42 @@ significance score, AI comment and AI note (data-model §6, migration 0019).
 They were left empty until a provider was chosen. The client's prompts
 (Notion, "AI prompts", read-only) describe what each field should hold; the
 review of 2026-12-01 found that none of them said exactly what to return,
-that the bot score can't come from a language model, and that the AI note
-had no prompt.
+and that the bot score can't come from a language model.
 
 ## Decision
 
 ### What it suggests
 
-| Field        | Suggestion                                                                                                 | Stored in                                            |
-| ------------ | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Translation  | The text in English; **null when it is already English** or can't be understood                            | `submissions.translation`                            |
-| Type         | **One** type key of the submission's kind (the 15 seeded types), with a short reason                       | `submission_qualifications.suggested_type_key`       |
-| Significance | One score, 0–10 with one decimal, on the **kind's scale**: issue severity or feedback significance         | `submissions.ai_significance_score`                  |
-| AI comment   | At most 500 characters                                                                                     | `submissions.ai_comment`                             |
-| Advice       | `keep`, `feedback`, `issue` or `discard`; a discard names its reason (`spam`, `empty`, `abusive`, `other`) | `submission_qualifications.advice`, `discard_reason` |
-| Expertise    | Up to 3 entries of the expertise taxonomy, in order, each with a reason                                    | `submission_expertise_suggestions`                   |
-| AI note      | The reasons behind each suggestion, at most 5,000 characters                                               | `submissions.ai_note`                                |
+| Field        | Suggestion                                                                                                                | Stored in                                            |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Translation  | The text in English; **null when it is already English** or can't be understood                                           | `submissions.translation`                            |
+| Significance | One score, 0–10 with one decimal, on the **kind's scale**: issue severity or feedback significance                        | `submissions.ai_significance_score`                  |
+| AI comment   | The assessment, **including the AI's view of the kind and the type**; at most `AI_COMMENT_LIMIT` characters (500 for now) | `submissions.ai_comment`                             |
+| Advice       | `keep`, `feedback`, `issue` or `discard`; a discard names its reason (`spam`, `empty`, `abusive`, `other`). Pending        | `submission_qualifications.advice`, `discard_reason` |
+| Expertise    | **As many entries of the expertise taxonomy as needed**, in order, each with a reason                                     | `submission_expertise_suggestions`                   |
 
+- **No type suggestion** (client, 2026-12-02). The AI's opinion on the kind
+  and the type goes in the AI comment only; there is no stored suggested
+  type and no Accept for it. The prompt gives the comment the kind's types
+  to choose from.
+- **No AI note** (client, 2026-12-02). `submissions.ai_note` stays in the
+  database, **unused**: nothing fills it, and the list and the record don't
+  show it. No migration drops it.
 - **Suggestions only.** Nothing the model returns changes an admin's
   field. The record shows each suggestion next to the admin's value, with
-  an **Accept** button (type, significance, advice, each expertise).
+  **Accept** (significance, each expertise) or **Apply** (advice).
   Accepting is a normal edit by that admin: the same validation, the same
   History event, with a note that it came from the AI qualification. It
-  needs `feedback.update`.
+  needs `feedback.update`. An accepted expertise is **only added**: the
+  expertise an admin set is never removed, replaced or reordered.
+- **The AI comment's length** is one constant, `AI_COMMENT_LIMIT` in
+  `feedback.schema.ts`: the reply check, the prompt and the database's
+  check rule read it. Changing it (500 now, maybe about 3,000) means that
+  constant and the migration drizzle-kit then generates for the check rule.
+- **The advice is kept apart** while the client decides: its own field in
+  the reply, its own prompt section (`prompts/v1/advice.ts`), its own
+  columns, its own block on the record (`AiAdvice.tsx`) and its own tests
+  (`qualification-advice.e2e.test.ts`). Removing it removes those.
 - **No bot score from the model.** A language model can't tell a person
   from a program, and Turnstile (ADR 023) gives no score: every saved
   submission passed the bot check, and the record says "Passed bot check".
@@ -44,8 +60,9 @@ had no prompt.
 - **The levels** (0 Negligible … 10 Critical for issues, 0 Negligible …
   10 Exceptional for feedback) and their descriptions live in one file,
   `apps/api/src/feedback/qualification/levels.ts`, which the prompts and
-  the record both read. The duplicate "Critical" is fixed: 8 Severe,
-  9 Urgent, 10 Critical.
+  the record both read. The descriptions are placeholders until the client
+  sends his scales. The duplicate "Critical" is fixed: 8 Severe, 9 Urgent,
+  10 Critical.
 
 ### When it runs
 
@@ -70,22 +87,26 @@ had no prompt.
 ### Data flow and privacy
 
 - **Sent:** the submission text, its kind, the types the visitor picked,
-  the source page's path (no query string) and the locale; the 15 type
-  keys, the level descriptions and the active expertise entries (codes and
-  names). Nothing about the visitor: we store no IP or account for them
+  the source page's path (no query string) and the locale; the kind's
+  types, the level descriptions and the active expertise entries (codes
+  and names). Nothing about the visitor: we store no IP or account for them
   (ADR 023), and nothing else is added.
 - **Emails and phone numbers are removed** from the text before it leaves
-  (`[email removed]`, `[phone removed]`). The stored text is unchanged.
+  (`[email removed]`, `[phone removed]`), by one shared function
+  (`apps/api/src/common/privacy/personal-details.ts`) that other forms can
+  use later. Only the AI qualification uses it for now (pending the
+  client). The stored text is unchanged.
 - **Never logged:** the text, the prompt or the model's reply. Logs carry
-  the submission id, the outcome, an error code and the duration.
+  the submission id, the outcome, an error code and the duration; a
+  database error is logged by its kind only.
 - **The key** (`ANTHROPIC_API_KEY`) is read from the API's environment on
   the server only, never printed, never sent to the site.
 - **Provider:** Anthropic's API, through the official SDK; model
   `claude-haiku-5-5`, set with `AI_QUALIFICATION_MODEL`, with an optional
-  override per field (`AI_QUALIFICATION_MODEL_TRANSLATION`, `_TYPE`,
-  `_SIGNIFICANCE`, `_COMMENT`, `_EXPERTISE`). Fields that share a model go
-  in one request. Anthropic processes the text under its commercial terms;
-  the data policy should name it (Q11, with Turnstile).
+  override per field (`AI_QUALIFICATION_MODEL_TRANSLATION`,
+  `_SIGNIFICANCE`, `_COMMENT`, `_ADVICE`, `_EXPERTISE`). Fields that share
+  a model go in one request. Anthropic processes the text under its
+  commercial terms; the data policy should name it (Q11, with Turnstile).
 
 ### Prompts and replies
 
@@ -97,9 +118,9 @@ had no prompt.
   version and the model.
 - **One reply format** for every field: JSON constrained by the provider's
   structured output, then **validated again with zod** (lengths, ranges,
-  type keys of the kind, expertise codes from the list). An invalid reply
-  is a failed attempt: **nothing is stored half-way**, the run writes all
-  its fields in one transaction or none.
+  expertise codes from the list). An invalid reply is a failed attempt:
+  **nothing is stored half-way**, the run writes all its fields in one
+  transaction or none.
 
 ### Limits, cost and failures
 
@@ -113,21 +134,19 @@ had no prompt.
 - **Retries with backoff:** a timeout, a rate limit, a server error or an
   invalid reply is tried again after a wait of 1 minute, then 5, then 25
   (five times longer each time), up to `AI_QUALIFICATION_MAX_ATTEMPTS`
-  (default 3) attempts in all; then the row is `failed`. A refusal or a request the provider rejects (bad key, bad
-  request) fails at once. Failed rows keep their error code; an admin can
-  re-run them.
+  (default 3) attempts in all; then the row is `failed`. A refusal or a
+  request the provider rejects (bad key, bad request) fails at once.
+  Failed rows keep their error code; an admin can re-run them.
 - **Status on the record:** Queued, Running, Done, Failed or Turned off.
 
 ### Storage (migrations 0021 and 0022)
 
 - `submission_qualifications`: one row per submission: status, run number,
   attempts, next attempt, queued, started and finished times, the last
-  error code, prompt version, model, suggested type (with its kind,
-  composite foreign key to `submission_types`), its reason, advice and
-  discard reason.
+  error code, prompt version, model, advice and discard reason.
 - `submission_expertise_suggestions`: the suggested expertise of each run
-  (submission, run, position 1–3, expertise, reason). A new run adds rows;
-  nothing is deleted (ADR 017).
+  (submission, run, position 1, 2, 3…, expertise, reason). A new run adds
+  rows; nothing is deleted (ADR 017).
 - 0021 is generated by drizzle-kit; 0022 is a custom migration that adds
   the permission `feedback.qualify` and grants it to Rootadmin, Admin and
   Moderation, like 0017.
@@ -148,5 +167,6 @@ had no prompt.
   the visitor never notices.
 - Changing the provider later means one new adapter behind
   `QualificationProvider`; the prompts, storage and screens stay.
-- The bot score column stays in the schema, unused, until the client
-  decides whether a paid bot score is wanted (Q7).
+- The bot score and AI note columns stay in the schema, unused: the bot
+  score until the client decides whether a paid bot score is wanted (Q7),
+  the AI note because the client removed the field.

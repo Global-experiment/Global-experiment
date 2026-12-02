@@ -444,7 +444,7 @@ idempotent); moving it to a job stays planned. Jobs:
 |---|---|---|
 | Stripe event processing | Webhook stores the event, job processes it | The webhook answers Stripe fast; processing is idempotent (`stripe_events`). |
 | Stripe fee reconciliation | Every 15 min | Fills fee/net when Stripe's balance transaction wasn't ready. |
-| AI qualification of a submission | On submission, then every minute for retries (when `AI_QUALIFICATION_ENABLED`) | One at a time, within a daily cap: translation, type, significance, comment, advice, expertise, note (§3.5, ADR 025). |
+| AI qualification of a submission | On submission, then every minute for retries (when `AI_QUALIFICATION_ENABLED`) | One at a time, within a daily cap: translation, significance, comment (with its view of the kind and type), advice, expertise (§3.5, ADR 025). |
 | Outbound email | On demand | Waitlist confirmation, acknowledgements; retried with backoff. |
 | Inbound mail sync | Every few minutes (or push) | Stalwart → `mail_messages`. |
 | Backups check | Daily | Reports the last backup's age and size to the dashboard. |
@@ -474,9 +474,10 @@ delete, ADR 017):
 
 **Built for the qualification of feedbacks and issues** ([ADR 025](./decisions/025-ai-qualification.md),
 off by default: `AI_QUALIFICATION_ENABLED`). A background worker suggests the
-translation, the type, the AI significance score, the AI comment, an advice
-(keep, reclassify, discard), up to 3 expertise and the AI note; the admins
-accept each suggestion or not, and `feedback.qualify` re-runs it. Anthropic
+translation, the AI significance score, the AI comment (with its view of the
+kind and type), an advice (keep, reclassify, discard; pending the client) and
+the expertise needed; the admins accept each suggestion or not, and
+`feedback.qualify` re-runs it. The AI note is no longer filled (client). Anthropic
 (`claude-haiku-5-5`) through the official SDK, behind `QualificationProvider`;
 emails and phone numbers are removed before the text leaves; the bot score is
 not the AI's (Turnstile, ADR 023). The provider and model are proposals

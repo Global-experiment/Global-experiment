@@ -697,19 +697,20 @@ Indexes: `submitted_at` (newest first, the list's default), `kind`,
 
 - `submission_qualifications(submission_id, status, run, attempts,
   next_attempt_at, queued_at, started_at, finished_at, last_error,
-  prompt_version, model, suggested_type_key, suggested_type_kind,
-  type_reason, advice, discard_reason)`: one row per submission queued
-  while the setting is on. Status `queued`, `running`, `done` or
-  `failed`; `run` grows with each re-run; `last_error` is a code. The
-  suggested type has a composite foreign key to `submission_types(key,
-  kind)`; `advice` is `keep`, `feedback`, `issue` or `discard`, a discard
-  names its reason.
+  prompt_version, model, advice, discard_reason)`: one row per submission
+  queued while the setting is on. Status `queued`, `running`, `done` or
+  `failed`; `run` grows with each re-run; `last_error` is a code.
+  `advice` (pending the client) is `keep`, `feedback`, `issue` or
+  `discard`, a discard names its reason. No suggested type: the AI's view
+  of the type is in its comment.
 - `submission_expertise_suggestions(submission_id, run, position,
-  expertise_id, reason)`: up to 3 per run, in the AI's order; a new run
-  adds rows, earlier runs stay.
-- The translation, AI significance score, AI comment and AI note stay on
-  `submissions` (§6.1). `bot_score` stays empty: the bot check is
-  Turnstile's (ADR 023), not the AI's.
+  expertise_id, reason)`: as many per run as the AI suggests, in its order;
+  a new run adds rows, earlier runs stay.
+- The translation, AI significance score and AI comment stay on
+  `submissions` (§6.1); the comment's length is one constant
+  (`AI_COMMENT_LIMIT`, 500 for now). `ai_note` stays unused (the client
+  removed it) and `bot_score` stays empty: the bot check is Turnstile's
+  (ADR 023), not the AI's.
 
 History: the record type `submission` ("#484 · Feedback"), with views and
 comments; its creation is written by "Public form", every admin change by
