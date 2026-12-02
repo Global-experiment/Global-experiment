@@ -519,6 +519,7 @@ export interface Submission {
   botScore: number | null;
   aiSignificanceScore: number | null;
   aiComment: string | null;
+  /** Unused: the client removed the AI note (ADR 025); never shown. */
   aiNote: string | null;
   /** The admins' feedback or issue type. */
   type: VocabularyEntry | null;
@@ -548,11 +549,10 @@ export interface SubmissionQualification {
   lastError: string | null;
   promptVersion: string | null;
   model: string | null;
-  suggestedType: (VocabularyEntry & { kind: SubmissionKind }) | null;
-  typeReason: string | null;
+  /** Pending the client: its own field and screen block (AiAdvice.tsx), removable on its own. */
   advice: QualificationAdvice | null;
   discardReason: DiscardReason | null;
-  /** Up to 3, in the AI's order. */
+  /** As many as the AI suggests, in its order; accepting one only adds it. */
   expertise: { id: string; name: string; reason: string | null }[];
   /** The AI significance score's level on the kind's scale ("Strong", "Severe"). */
   significanceLevel: string | null;

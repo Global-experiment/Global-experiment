@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Timestamp } from "@/shared/format/Timestamp";
-import type { DiscardReason, QualificationAdvice, SubmissionQualification } from "../api/types";
+import type { SubmissionQualification } from "../api/types";
 import { AdminIcon } from "../ui/adminIcons";
 import { AdminButton } from "../ui/controls";
 
@@ -10,18 +10,6 @@ import { AdminButton } from "../ui/controls";
  * The AI qualification on a submission's record (ADR 025): its status, and each suggestion under the field it
  * suggests a value for, with an Accept button. Suggestions only: accepting one is the admin's own edit.
  */
-
-export const ADVICE_LABEL: Record<QualificationAdvice, string> = {
-  keep: "Keep as is",
-  feedback: "Make it a feedback",
-  issue: "Make it an issue",
-  discard: "Discard",
-};
-
-const DISCARD_LABEL: Record<DiscardReason, string> = { spam: "spam", empty: "empty text", abusive: "abusive", other: "not usable" };
-
-export const adviceText = (advice: QualificationAdvice, reason: DiscardReason | null) =>
-  advice === "discard" && reason ? `${ADVICE_LABEL.discard} (${DISCARD_LABEL[reason]})` : ADVICE_LABEL[advice];
 
 /** Why the last attempt failed, in plain words (the API sends a code). */
 const ERROR_TEXT: Record<string, string> = {

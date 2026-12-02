@@ -14,7 +14,8 @@ import { AdminButton, focusRing, StatusMessage } from "../ui/controls";
 import { useFieldValidation } from "../ui/fieldValidation";
 import { AutoGrowTextarea, invalidProps, Pills, PropertyRow, ReadOnlyText, ReadOnlyValue, RecordDivider, recordInput } from "../ui/RecordForm";
 import { useToast } from "../ui/Toast";
-import { adviceText, QualificationStatus, Suggestion } from "./QualificationParts";
+import { AiAdvice } from "./AiAdvice";
+import { QualificationStatus, Suggestion } from "./QualificationParts";
 import { CHECKED, formatScore, KIND_LABEL, patchFor, submissionDraftErrors, toDraft, withKind, type SubmissionDraft } from "./submissionDraft";
 
 const failure = (caught: unknown, fallback: string) => (caught instanceof AdminApiError ? (caught.issues[0]?.message ?? caught.message) : fallback);
@@ -34,8 +35,10 @@ const orDash = (value: string | null) => (value && value.trim() ? value : "—")
  * came from. One "Submit changes" = one History event. Archived and
  * restored from More options, never deleted (ADR 017). A role without
  * feedback.update sees it view-only. The AI qualification (ADR 025) shows
- * its suggestions next to the admins' fields; Accept applies one as the
- * admin's own edit, and Re-run (feedback.qualify) queues it again.
+ * its suggestions next to the admins' fields (score, expertise; its view of
+ * the kind and type is in the AI comment); Accept applies one as the admin's
+ * own edit, and Re-run (feedback.qualify) queues it again. The AI note is
+ * not shown: the client removed it.
  */
 export function FeedbackRecord({ id }: { id: string }) {
   const toast = useToast();
@@ -85,9 +88,7 @@ export function FeedbackRecord({ id }: { id: string }) {
   const ai = loaded.qualification;
   // Accepting saves at once: not over unsaved changes in the form.
   const acceptDisabled = dirty || busy !== null;
-  const suggestedType = ai.suggestedType && ai.suggestedType.kind === loaded.kind ? ai.suggestedType : null;
   const aiScore = loaded.aiSignificanceScore === null ? null : [formatScore(loaded.aiSignificanceScore), ai.significanceLevel].filter(Boolean).join(" · ");
-  const adviceApplied = ai.advice === "discard" ? loaded.status?.key === "discarded" : ai.advice === loaded.kind;
 
   async function submit(): Promise<boolean> {
     if (!validation.checkAll(found)) return false;
@@ -106,7 +107,7 @@ export function FeedbackRecord({ id }: { id: string }) {
   }
 
   /** One AI suggestion, applied by the API as this admin's edit (History records it). */
-  async function accept(suggestion: "type" | "significance" | "advice" | "expertise", expertiseId?: string) {
+  async function accept(suggestion: "significance" | "advice" | "expertise", expertiseId?: string) {
     setBusy("accepting");
     setError(null);
     try {
@@ -193,21 +194,7 @@ export function FeedbackRecord({ id }: { id: string }) {
       <PropertyRow icon="title" label="AI comment">
         <ReadOnlyText>{orDash(loaded.aiComment)}</ReadOnlyText>
       </PropertyRow>
-      <PropertyRow icon="select" label="AI advice">
-        {ai.advice ? (
-          <Suggestion
-            value={adviceText(ai.advice, ai.discardReason)}
-            accepted={adviceApplied}
-            canAccept={canUpdate && ai.advice !== "keep"}
-            disabled={acceptDisabled}
-            actionText="Apply"
-            acceptLabel={`Apply the AI advice: ${adviceText(ai.advice, ai.discardReason)}`}
-            onAccept={() => void accept("advice")}
-          />
-        ) : (
-          <ReadOnlyValue>—</ReadOnlyValue>
-        )}
-      </PropertyRow>
+      <AiAdvice submission={loaded} canApply={canUpdate} disabled={acceptDisabled} onApply={() => void accept("advice")} />
       <PropertyRow icon="schedule" label="Submitted at">
         <ReadOnlyValue>
           <Timestamp value={loaded.submittedAt} format="full" />
@@ -229,17 +216,6 @@ export function FeedbackRecord({ id }: { id: string }) {
       </PropertyRow>
       <PropertyRow icon="select" label={`${kindLabel} type`}>
         <Pills label={`${kindLabel} type`} allowEmpty options={typeOptions} value={draft.typeKey} onChange={(value) => set("typeKey", value)} />
-        {suggestedType ? (
-          <Suggestion
-            value={suggestedType.label}
-            reason={ai.typeReason}
-            accepted={loaded.type?.key === suggestedType.key}
-            canAccept={canUpdate}
-            disabled={acceptDisabled}
-            acceptLabel={`Accept the suggested type: ${suggestedType.label}`}
-            onAccept={() => void accept("type")}
-          />
-        ) : null}
       </PropertyRow>
       <PropertyRow icon="arrow_outward" label="Expertise">
         <ExpertiseField selected={draft.expertise} onChange={(next) => set("expertise", next)} limitMessage={LIMIT_HINTS.submissionExpertise} />
@@ -317,9 +293,6 @@ export function FeedbackRecord({ id }: { id: string }) {
       </PropertyRow>
       <PropertyRow icon="link" label="Locale">
         <ReadOnlyValue>{orDash(loaded.locale)}</ReadOnlyValue>
-      </PropertyRow>
-      <PropertyRow icon="link" label="AI note">
-        <ReadOnlyText muted>{orDash(loaded.aiNote)}</ReadOnlyText>
       </PropertyRow>
       <PropertyRow icon="schedule" label="Last edited at">
         <ReadOnlyValue>

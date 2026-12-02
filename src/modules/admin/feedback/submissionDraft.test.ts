@@ -49,8 +49,6 @@ const submission = (extra: Partial<Submission> = {}): Submission => ({
     lastError: null,
     promptVersion: null,
     model: null,
-    suggestedType: null,
-    typeReason: null,
     advice: null,
     discardReason: null,
     expertise: [],

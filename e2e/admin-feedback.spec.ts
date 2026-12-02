@@ -289,7 +289,7 @@ test("the unsaved-changes modal (OPS-145) on a submission: Stay, then Submit cha
 });
 
 test("the AI qualification (ADR 025): suggestions next to the fields, Accept as the admin's edit, Re-run", async () => {
-  // The API's fake provider (AI_QUALIFICATION_FIXTURE) answers: the kind's first type, 6.5, a comment, "keep", two expertise.
+  // The API's fake provider (AI_QUALIFICATION_FIXTURE) answers: 6.5, a comment, "keep", two expertise.
   const text = `Remember the year in the Treasury filters (${RUN}).`;
   await send("feedback", text, ["ux_friction"]);
   await openSubmission(text);
@@ -298,12 +298,14 @@ test("the AI qualification (ADR 025): suggestions next to the fields, Accept as 
   await expect(field("AI qualification")).toContainText("claude-haiku-5-5 · prompts v1");
   await expect(field("Bot check")).toContainText("Passed bot check");
   await expect(field("AI significance score")).toContainText("6.5 · Strong");
-  await expect(field("AI comment")).toContainText("A clear, genuine submission");
+  // The AI's view of the kind and type is in its comment: no type suggestion, no AI note (client, 2026-12-02).
+  await expect(field("AI comment")).toContainText("A clear, genuine submission of the right kind");
+  await expect(field("Feedback type").locator("[data-suggestion]")).toHaveCount(0);
+  await expect(field("AI note")).toHaveCount(0);
   await expect(field("AI advice")).toContainText("AI suggests Keep as is");
   await expect(field("AI advice").getByRole("button")).toHaveCount(0);
-  await expect(field("AI note")).toContainText("Type: The text describes this kind of submission.");
-  const acceptType = page.getByRole("button", { name: "Accept the suggested type: Feature request" });
-  await expect(acceptType).toBeVisible();
+  const acceptScore = page.getByRole("button", { name: /^Accept the AI significance score/ });
+  await expect(acceptScore).toBeVisible();
   await expect(field("Expertise").locator("[data-suggestion]")).toHaveCount(2);
   await bothThemes("feedback-ai-qualification-1440");
   await page.setViewportSize(TABLET);
@@ -312,19 +314,17 @@ test("the AI qualification (ADR 025): suggestions next to the fields, Accept as 
 
   // Not over unsaved changes.
   await page.getByLabel("Decision comment").fill("Draft.");
-  await expect(acceptType).toBeDisabled();
+  await expect(acceptScore).toBeDisabled();
   await expect(field("AI qualification")).toContainText("Submit or discard your changes to accept a suggestion.");
   await page.getByRole("button", { name: "More options" }).click();
   await page.locator("[data-record-panel]").getByRole("button", { name: "Discard changes" }).click();
 
-  await acceptType.click();
-  await expect(page.getByRole("status").filter({ hasText: "Feedback updated" })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Feedback type" }).getByRole("button", { name: "Feature request" })).toHaveAttribute("aria-pressed", "true");
-  await expect(field("Feedback type")).toContainText("Accepted");
   // From the keyboard.
-  await page.getByRole("button", { name: /^Accept the AI significance score/ }).focus();
+  await acceptScore.focus();
   await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Feedback updated" })).toBeVisible();
   await expect(page.getByLabel("Significance score", { exact: true })).toHaveValue("6.5");
+  await expect(field("Significance score")).toContainText("Accepted");
   const addExpertise = field("Expertise")
     .getByRole("button", { name: /^Add the suggested expertise: / })
     .first();
@@ -338,7 +338,6 @@ test("the AI qualification (ADR 025): suggestions next to the fields, Accept as 
   const run = history.locator("[data-history-item=updated]").filter({ hasText: "Suggestions only: an admin decides." });
   await expect(run).toHaveCount(1);
   await expect(run.locator("span.font-bold").first()).toHaveText("AI qualification");
-  await expect(history).toContainText("Accepted the AI qualification's suggested type.");
   await expect(history).toContainText("Accepted the AI significance score.");
   await expect(history).toContainText("Accepted an expertise suggested by the AI qualification.");
 
