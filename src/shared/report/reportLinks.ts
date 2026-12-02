@@ -36,3 +36,13 @@ export function composerContextFromSearch(kind: ReportKind, search: string): Com
     types: knownTypes(kind, params.getAll("type")),
   };
 }
+
+/**
+ * Opens the feedback or issue form with a full page load, never a client-side navigation (OPS-167). The browser
+ * keeps the content security policy of the document it first loaded, and only /feedback and /issue allow
+ * Cloudflare's bot check script (ADR 023): reached in-app from another page, the form couldn't run the check and
+ * every send failed. The visitor's text survives (session storage), and so do the chosen types (the URL).
+ */
+export function openReportForm(href: string): void {
+  window.location.assign(href);
+}

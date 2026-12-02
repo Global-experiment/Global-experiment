@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRef, useState } from "react";
 import { reportHref } from "@/shared/navigation/sourcePage";
 import { Icon } from "@/shared/ui/icons";
@@ -38,14 +37,15 @@ export function EventMenu({ eventId, title }: { eventId: string; title: string }
         label="Event options"
         className="top-[calc(100%+4px)] right-0 flex min-w-40 flex-col p-1"
       >
-        <Link href={reportHref("issue", source)} onClick={() => setOpen(false)} className={item}>
+        {/* Plain links: the form needs a full page load for its bot check (OPS-167, ADR 023). */}
+        <a href={reportHref("issue", source)} onClick={() => setOpen(false)} className={item}>
           <Icon name="new_releases" />
           Report issue
-        </Link>
-        <Link href={reportHref("feedback", source)} onClick={() => setOpen(false)} className={item}>
+        </a>
+        <a href={reportHref("feedback", source)} onClick={() => setOpen(false)} className={item}>
           <Icon name="lightbulb" />
           Send feedback
-        </Link>
+        </a>
       </Popover>
     </span>
   );
