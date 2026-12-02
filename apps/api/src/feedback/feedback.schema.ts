@@ -161,3 +161,115 @@ export const submissionExpertise = pgTable(
     index("submission_expertise_expertise_id_idx").on(table.expertiseId),
   ],
 );
+
+/** Where a submission's AI qualification is (ADR 025). "Turned off" is the setting, not a stored state. */
+export const QUALIFICATION_STATUSES = ["queued", "running", "done", "failed"] as const;
+export type QualificationStatus = (typeof QUALIFICATION_STATUSES)[number];
+
+/** The AI's advice on the submission as a whole; the admin applies it or not. */
+export const QUALIFICATION_ADVICE = ["keep", "feedback", "issue", "discard"] as const;
+export type QualificationAdvice = (typeof QUALIFICATION_ADVICE)[number];
+export const DISCARD_REASONS = ["spam", "empty", "abusive", "other"] as const;
+export type DiscardReason = (typeof DISCARD_REASONS)[number];
+
+/** Why the last attempt failed: a code, never the provider's words or the submission's text. */
+export const QUALIFICATION_ERRORS = [
+  "timeout",
+  "rate_limited",
+  "provider_unavailable",
+  "provider_rejected",
+  "refused",
+  "invalid_reply",
+  "interrupted",
+] as const;
+export type QualificationError = (typeof QUALIFICATION_ERRORS)[number];
+
+/**
+ * The AI qualification of one submission (ADR 025, migration 0021): its progress, and the suggestions that have
+ * no column on the submission. Translation, AI significance score, AI comment and AI note stay on `submissions`.
+ * A re-run is a new `run` on the same row; earlier runs stay in History. Nothing here is ever deleted (ADR 017).
+ */
+export const submissionQualifications = pgTable(
+  "submission_qualifications",
+  {
+    submissionId: uuid("submission_id")
+      .primaryKey()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    status: text("status").notNull(),
+    /** 1 for the first run, +1 on each re-run. */
+    run: integer("run").notNull().default(1),
+    /** Attempts of the current run (retries included). */
+    attempts: integer("attempts").notNull().default(0),
+    /** When a queued run may be tried (now, or after a retry's wait). */
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
+    queuedAt: timestamp("queued_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The first attempt of the current run: what the daily cap counts. */
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    promptVersion: text("prompt_version"),
+    /** The model, or "field: model" pairs when a field has its own. */
+    model: text("model"),
+    suggestedTypeKey: text("suggested_type_key"),
+    /** The kind the type was suggested for: a type of that kind (composite foreign key). */
+    suggestedTypeKind: text("suggested_type_kind"),
+    typeReason: text("type_reason"),
+    advice: text("advice"),
+    discardReason: text("discard_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({
+      name: "submission_qualifications_suggested_type_fk",
+      columns: [table.suggestedTypeKey, table.suggestedTypeKind],
+      foreignColumns: [submissionTypes.key, submissionTypes.kind],
+    })
+      .onDelete("restrict")
+      .onUpdate("cascade"),
+    index("submission_qualifications_due_idx").on(table.status, table.nextAttemptAt),
+    index("submission_qualifications_started_at_idx").on(table.startedAt),
+    check("submission_qualifications_status_known", sql`${table.status} in ('queued', 'running', 'done', 'failed')`),
+    check("submission_qualifications_run_positive", sql`${table.run} > 0`),
+    check("submission_qualifications_attempts_range", sql`${table.attempts} >= 0`),
+    check(
+      "submission_qualifications_error_known",
+      sql`${table.lastError} is null or ${table.lastError} in ('timeout', 'rate_limited', 'provider_unavailable', 'provider_rejected', 'refused', 'invalid_reply', 'interrupted')`,
+    ),
+    check("submission_qualifications_prompt_version_length", sql`${table.promptVersion} is null or length(${table.promptVersion}) between 1 and 40`),
+    check("submission_qualifications_model_length", sql`${table.model} is null or length(${table.model}) between 1 and 300`),
+    check("submission_qualifications_type_pair", sql`(${table.suggestedTypeKey} is null) = (${table.suggestedTypeKind} is null)`),
+    check("submission_qualifications_type_reason_length", sql`${table.typeReason} is null or length(${table.typeReason}) <= 300`),
+    check("submission_qualifications_advice_known", sql`${table.advice} is null or ${table.advice} in ('keep', 'feedback', 'issue', 'discard')`),
+    check(
+      "submission_qualifications_discard_reason_known",
+      sql`${table.discardReason} is null or (${table.advice} = 'discard' and ${table.discardReason} in ('spam', 'empty', 'abusive', 'other'))`,
+    ),
+  ],
+);
+
+/** The expertise the AI suggests for a submission: up to 3 per run, in order. The admin's links stay their own. */
+export const submissionExpertiseSuggestions = pgTable(
+  "submission_expertise_suggestions",
+  {
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => submissions.id, { onDelete: "restrict" }),
+    run: integer("run").notNull(),
+    /** 1 to 3: the AI's order. */
+    position: integer("position").notNull(),
+    expertiseId: uuid("expertise_id")
+      .notNull()
+      .references(() => expertiseItems.id, { onDelete: "restrict" }),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ name: "submission_expertise_suggestions_pk", columns: [table.submissionId, table.run, table.position] }),
+    unique("submission_expertise_suggestions_once").on(table.submissionId, table.run, table.expertiseId),
+    index("submission_expertise_suggestions_expertise_id_idx").on(table.expertiseId),
+    check("submission_expertise_suggestions_run_positive", sql`${table.run} > 0`),
+    check("submission_expertise_suggestions_position_range", sql`${table.position} between 1 and 3`),
+    check("submission_expertise_suggestions_reason_length", sql`${table.reason} is null or length(${table.reason}) <= 300`),
+  ],
+);

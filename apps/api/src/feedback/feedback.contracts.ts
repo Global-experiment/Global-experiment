@@ -3,7 +3,14 @@ import { FIELD_MESSAGES, isSignificanceScore } from "../common/field-rules.js";
 import { listQuerySchema } from "../common/listing/list-query.js";
 import { RELATION_LIMITS } from "../common/relation-limits.js";
 import { sanitizeSourcePage } from "../common/source-page-rule.js";
-import { SUBMISSION_KINDS } from "./feedback.schema.js";
+import {
+  SUBMISSION_KINDS,
+  type DiscardReason,
+  type QualificationAdvice,
+  type QualificationError,
+  type QualificationStatus,
+  type SubmissionKind,
+} from "./feedback.schema.js";
 
 /** Request contracts (validated) and response shapes (stable JSON) for /api/feedback and /api/admin/feedback. */
 
@@ -117,6 +124,43 @@ export interface SubmissionExpertiseDto {
   name: string;
 }
 
+/** The suggestions an admin can accept from the record (ADR 025); each is an ordinary edit, recorded in History. */
+export const ACCEPTABLE_SUGGESTIONS = ["type", "significance", "advice", "expertise"] as const;
+export const AcceptSuggestionRequest = z
+  .strictObject({
+    suggestion: z.enum(ACCEPTABLE_SUGGESTIONS, "Unknown suggestion."),
+    /** With "expertise": which of the suggested expertise to add. */
+    expertiseId: z.uuid().optional(),
+  })
+  .refine((body) => (body.suggestion === "expertise") === (body.expertiseId !== undefined), "Name the expertise to add, and only for expertise.");
+export type AcceptSuggestionRequest = z.output<typeof AcceptSuggestionRequest>;
+
+/**
+ * Where the AI qualification of a submission is: "off" (the setting is off), "not_run" (sent while it was off),
+ * then queued, running, done or failed.
+ */
+export type QualificationStatusDto = "off" | "not_run" | QualificationStatus;
+
+export interface SubmissionQualificationDto {
+  status: QualificationStatusDto;
+  /** The current run (1 = the first), or null before any. */
+  run: number | null;
+  attempts: number;
+  finishedAt: string | null;
+  lastError: QualificationError | null;
+  promptVersion: string | null;
+  model: string | null;
+  /** The type the AI suggests, with the kind it was suggested for. */
+  suggestedType: (VocabularyEntry & { kind: SubmissionKind }) | null;
+  typeReason: string | null;
+  advice: QualificationAdvice | null;
+  discardReason: DiscardReason | null;
+  /** Up to 3, in the AI's order. */
+  expertise: (SubmissionExpertiseDto & { reason: string | null })[];
+  /** The AI significance score's level on the submission's scale ("Strong", "Severe"), or null. */
+  significanceLevel: string | null;
+}
+
 /** One row of the list, and the record (the record adds nothing hidden: every field is the admins'). */
 export interface SubmissionDto {
   id: string;
@@ -145,4 +189,5 @@ export interface SubmissionDto {
   /** "Last edited at": the last admin edit (the submission time until then). */
   updatedAt: string;
   archivedAt: string | null;
+  qualification: SubmissionQualificationDto;
 }

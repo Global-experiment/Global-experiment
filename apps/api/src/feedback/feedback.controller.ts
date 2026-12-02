@@ -7,8 +7,9 @@ import type { AdminRequest } from "../auth/admin-area.js";
 import { UnauthenticatedError } from "../common/errors/api-error.js";
 import { SiteOriginGuard } from "../common/site-origin.guard.js";
 import { ZodValidationPipe } from "../common/validation/zod-validation.pipe.js";
-import { FeedbackListQuery, SubmitRequest, UpdateSubmissionRequest } from "./feedback.contracts.js";
+import { AcceptSuggestionRequest, FeedbackListQuery, SubmitRequest, UpdateSubmissionRequest } from "./feedback.contracts.js";
 import { FeedbackService } from "./feedback.service.js";
+import { QualificationService } from "./qualification/qualification.service.js";
 
 /** Per client IP: a person sends a few; a script is stopped. The IP is kept in memory only, for the window. */
 export const SUBMIT_LIMIT = { default: { limit: 10, ttl: 15 * 60 * 1000 } };
@@ -42,11 +43,15 @@ const principal = (request: AdminRequest) => {
 
 /**
  * /api/admin/feedback — Feedbacks and issues (Figma p8–p10): feedback.read to see, feedback.update to qualify,
- * archive and restore. Views, comments and the History are the shared /api/admin/history routes.
+ * archive, restore and accept the AI's suggestions, feedback.qualify to run the AI qualification again (ADR 025).
+ * Views, comments and the History are the shared /api/admin/history routes.
  */
 @Controller("admin/feedback")
 export class FeedbackAdminController {
-  constructor(private readonly feedback: FeedbackService) {}
+  constructor(
+    private readonly feedback: FeedbackService,
+    private readonly qualification: QualificationService,
+  ) {}
 
   @Get()
   @Requires("feedback.read")
@@ -85,5 +90,21 @@ export class FeedbackAdminController {
   @Requires("feedback.update")
   restore(@Param("id", IdParam) id: string, @Req() request: AdminRequest) {
     return this.feedback.setArchived(id, false, actorFor(principal(request)));
+  }
+
+  /** POST /api/admin/feedback/:id/qualification/run — queue the AI qualification again (a paid call). */
+  @Post(":id/qualification/run")
+  @HttpCode(200)
+  @Requires("feedback.qualify")
+  rerun(@Param("id", IdParam) id: string) {
+    return this.qualification.rerun(id);
+  }
+
+  /** POST /api/admin/feedback/:id/qualification/accept — apply one AI suggestion as the admin's own edit. */
+  @Post(":id/qualification/accept")
+  @HttpCode(200)
+  @Requires("feedback.update")
+  accept(@Param("id", IdParam) id: string, @Body(new ZodValidationPipe(AcceptSuggestionRequest)) body: AcceptSuggestionRequest, @Req() request: AdminRequest) {
+    return this.qualification.accept(id, body, actorFor(principal(request)));
   }
 }

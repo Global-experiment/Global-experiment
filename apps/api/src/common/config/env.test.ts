@@ -216,3 +216,40 @@ describe("parseConfig — no Turnstile test keys in production", () => {
     );
   });
 });
+
+describe("parseConfig — AI qualification (ADR 025)", () => {
+  it("is off by default, with Haiku, a cap of 100 a day and 3 attempts", () => {
+    expect(parseConfig({ ...base }).aiQualification).toEqual({
+      enabled: false,
+      apiKey: undefined,
+      model: "claude-haiku-5-5",
+      fieldModels: { translation: undefined, type: undefined, significance: undefined, comment: undefined, expertise: undefined },
+      dailyCap: 100,
+      maxAttempts: 3,
+      timeoutSeconds: 60,
+      fixture: false,
+    });
+  });
+
+  it("needs a key to be turned on, and never echoes it", () => {
+    expect(() => parseConfig({ ...base, AI_QUALIFICATION_ENABLED: "true" })).toThrow(/ANTHROPIC_API_KEY: is required when AI_QUALIFICATION_ENABLED is true/);
+    const config = parseConfig({
+      ...base,
+      AI_QUALIFICATION_ENABLED: "true",
+      ANTHROPIC_API_KEY: "made-up-key-for-tests",
+      AI_QUALIFICATION_MODEL_TRANSLATION: "claude-sonnet-5-5",
+    });
+    expect(config.aiQualification).toMatchObject({ enabled: true, apiKey: "made-up-key-for-tests", fieldModels: { translation: "claude-sonnet-5-5" } });
+    const parse = () => parseConfig({ ...base, ANTHROPIC_API_KEY: "made-up-secret-xyz", AI_QUALIFICATION_MODEL: "gpt-4" });
+    expect(parse).toThrow(/AI_QUALIFICATION_MODEL: must be a Claude model id/);
+    expect(parse).not.toThrow(/secret-xyz/);
+  });
+
+  it("allows the fake provider in tests only", () => {
+    expect(() => parseConfig({ ...base, AI_QUALIFICATION_FIXTURE: "1" })).toThrow(/AI_QUALIFICATION_FIXTURE/);
+    expect(parseConfig({ ...base, NODE_ENV: "test", AI_QUALIFICATION_ENABLED: "1", AI_QUALIFICATION_FIXTURE: "1" }).aiQualification).toMatchObject({
+      enabled: true,
+      fixture: true,
+    });
+  });
+});

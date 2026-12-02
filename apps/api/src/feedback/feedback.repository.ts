@@ -1,5 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { and, asc, eq, exists, ilike, inArray, isNotNull, isNull, not, or, sql, type SQL } from "drizzle-orm";
+import { APP_CONFIG } from "../common/config/config.module.js";
+import type { AppConfig } from "../common/config/env.js";
 import { DATABASE, type Database } from "../common/database/database.module.js";
 import type { Page, Sort } from "../common/listing/list-query.js";
 import { expertiseItems } from "../expertise/expertise.schema.js";
@@ -9,10 +11,25 @@ import type {
   FeedbackSortField,
   SubmissionDto,
   SubmissionExpertiseDto,
+  SubmissionQualificationDto,
   SubmissionTypeEntry,
   VocabularyEntry,
 } from "./feedback.contracts.js";
-import { submissionExpertise, submissions, submissionStatuses, submissionTypeLinks, submissionTypes, type SubmissionKind } from "./feedback.schema.js";
+import {
+  submissionExpertise,
+  submissionExpertiseSuggestions,
+  submissionQualifications,
+  submissions,
+  submissionStatuses,
+  submissionTypeLinks,
+  submissionTypes,
+  type DiscardReason,
+  type QualificationAdvice,
+  type QualificationError,
+  type QualificationStatus,
+  type SubmissionKind,
+} from "./feedback.schema.js";
+import { levelName } from "./qualification/levels.js";
 
 export type Executor = Pick<Database, "select" | "insert" | "update" | "delete">;
 type Row = typeof submissions.$inferSelect;
@@ -25,7 +42,10 @@ export const KIND_LABELS: Record<SubmissionKind, string> = { feedback: "Feedback
 /** Submissions and their links (data-model §6). Reads and writes; the rules live in FeedbackService. */
 @Injectable()
 export class FeedbackRepository {
-  constructor(@Inject(DATABASE) private readonly db: Database) {}
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+  ) {}
 
   async options(db: Executor = this.db): Promise<FeedbackOptionsDto> {
     const [types, statuses] = await Promise.all([
@@ -141,7 +161,7 @@ export class FeedbackRepository {
   /** The labels and links of a page of rows: three queries per page, never one per row. */
   private async hydrate(rows: Row[], db: Executor = this.db): Promise<SubmissionDto[]> {
     const ids = rows.map((row) => row.id);
-    const [options, picks, expertise] = await Promise.all([
+    const [options, picks, expertise, qualifications, suggested] = await Promise.all([
       this.options(db),
       ids.length === 0
         ? []
@@ -159,6 +179,28 @@ export class FeedbackRepository {
             .innerJoin(expertiseItems, eq(expertiseItems.id, submissionExpertise.expertiseId))
             .where(inArray(submissionExpertise.submissionId, ids))
             .orderBy(asc(submissionExpertise.position), asc(sql`lower(${expertiseItems.name})`)),
+      ids.length === 0 ? [] : db.select().from(submissionQualifications).where(inArray(submissionQualifications.submissionId, ids)),
+      // The current run's suggested expertise (earlier runs stay in the table and in History).
+      ids.length === 0
+        ? []
+        : db
+            .select({
+              submissionId: submissionExpertiseSuggestions.submissionId,
+              id: expertiseItems.id,
+              name: expertiseItems.name,
+              reason: submissionExpertiseSuggestions.reason,
+            })
+            .from(submissionExpertiseSuggestions)
+            .innerJoin(
+              submissionQualifications,
+              and(
+                eq(submissionQualifications.submissionId, submissionExpertiseSuggestions.submissionId),
+                eq(submissionQualifications.run, submissionExpertiseSuggestions.run),
+              ),
+            )
+            .innerJoin(expertiseItems, eq(expertiseItems.id, submissionExpertiseSuggestions.expertiseId))
+            .where(inArray(submissionExpertiseSuggestions.submissionId, ids))
+            .orderBy(asc(submissionExpertiseSuggestions.position)),
     ]);
     const group = <Item>(list: (Item & { submissionId: string })[]) => {
       const map = new Map<string, Item[]>();
@@ -167,6 +209,8 @@ export class FeedbackRepository {
     };
     const picked = group<VocabularyEntry>(picks);
     const routed = group<SubmissionExpertiseDto>(expertise);
+    const suggestedExpertise = group<SubmissionQualificationDto["expertise"][number]>(suggested);
+    const qualificationOf = new Map(qualifications.map((row) => [row.submissionId, row]));
     const label = (list: VocabularyEntry[], key: string | null) => (key ? { key, label: list.find((item) => item.key === key)?.label ?? key } : null);
     return rows.map((row) => ({
       id: row.id,
@@ -191,7 +235,36 @@ export class FeedbackRepository {
       decisionComment: row.decisionComment,
       updatedAt: row.updatedAt.toISOString(),
       archivedAt: iso(row.archivedAt),
+      qualification: this.qualification(row, qualificationOf.get(row.id), suggestedExpertise.get(row.id) ?? [], options.types),
     }));
+  }
+
+  /** The record's AI qualification (ADR 025): while the setting is off, nothing runs, whatever a row says. */
+  private qualification(
+    submission: Row,
+    row: typeof submissionQualifications.$inferSelect | undefined,
+    expertise: SubmissionQualificationDto["expertise"],
+    types: SubmissionTypeEntry[],
+  ): SubmissionQualificationDto {
+    const enabled = this.config.aiQualification.enabled;
+    const stored = row?.status as QualificationStatus | undefined;
+    const status = !enabled ? (stored === "done" ? "done" : "off") : (stored ?? "not_run");
+    const type = row?.suggestedTypeKey ? types.find((entry) => entry.key === row.suggestedTypeKey) : undefined;
+    return {
+      status,
+      run: row?.run ?? null,
+      attempts: row?.attempts ?? 0,
+      finishedAt: iso(row?.finishedAt ?? null),
+      lastError: (row?.lastError as QualificationError | null) ?? null,
+      promptVersion: row?.promptVersion ?? null,
+      model: row?.model ?? null,
+      suggestedType: type ? { key: type.key, label: type.label, kind: type.kind } : null,
+      typeReason: row?.typeReason ?? null,
+      advice: (row?.advice as QualificationAdvice | null) ?? null,
+      discardReason: (row?.discardReason as DiscardReason | null) ?? null,
+      expertise,
+      significanceLevel: levelName(submission.kind as SubmissionKind, submission.aiSignificanceScore),
+    };
   }
 
   async setExpertise(tx: Executor, id: string, expertiseIds: readonly string[]): Promise<void> {

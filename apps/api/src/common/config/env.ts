@@ -34,6 +34,12 @@ function turnstileConfig(nodeEnv: string, secretKey: string | undefined, siteKey
   return { secretKey, siteKey, fixture };
 }
 
+/** A Claude model id as Anthropic publishes it (e.g. claude-haiku-5-5). */
+const modelId = z
+  .string()
+  .trim()
+  .regex(/^claude-[a-z0-9.-]{1,60}$/, "must be a Claude model id, e.g. claude-haiku-5-5");
+
 /** `pglite:<folder>`: the local development database (zero install), never production. */
 export const PGLITE_URL = /^pglite:(.+)$/;
 
@@ -143,6 +149,27 @@ const envSchema = z
     TURNSTILE_SITE_KEY: z.string().trim().max(255).optional(),
     /** NODE_ENV=test only: tokens are checked in-process ("fixture-pass" passes), with no call to Cloudflare. */
     TURNSTILE_FIXTURE: booleanFromString.default(false),
+    /**
+     * AI qualification of feedbacks and issues (ADR 025): off by default, so the API runs without a key. When on,
+     * new submissions are queued for the provider (Anthropic) one at a time, within a daily cap. The key stays in
+     * the API's environment on the server; it is never logged or sent to the site.
+     */
+    AI_QUALIFICATION_ENABLED: booleanFromString.default(false),
+    ANTHROPIC_API_KEY: z.string().trim().max(500).optional(),
+    AI_QUALIFICATION_MODEL: modelId.default("claude-haiku-5-5"),
+    /** Optional: a field with a model of its own is asked in a request of its own. */
+    AI_QUALIFICATION_MODEL_TRANSLATION: modelId.optional(),
+    AI_QUALIFICATION_MODEL_TYPE: modelId.optional(),
+    AI_QUALIFICATION_MODEL_SIGNIFICANCE: modelId.optional(),
+    AI_QUALIFICATION_MODEL_COMMENT: modelId.optional(),
+    AI_QUALIFICATION_MODEL_EXPERTISE: modelId.optional(),
+    /** Runs started per UTC day; beyond it, submissions wait for the next day. */
+    AI_QUALIFICATION_DAILY_CAP: z.coerce.number().int().min(0).max(10_000).default(100),
+    /** Attempts of one run, retries included, before it is marked failed. */
+    AI_QUALIFICATION_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+    AI_QUALIFICATION_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(600).default(60),
+    /** NODE_ENV=test only: a built-in fake provider answers (the browser tests); no call to Anthropic. */
+    AI_QUALIFICATION_FIXTURE: booleanFromString.default(false),
   })
   .transform((env, context) => {
     const production = env.NODE_ENV === "production";
@@ -178,6 +205,12 @@ const envSchema = z
         path: ["TURNSTILE_SITE_KEY"],
         message: "is one of Cloudflare's test keys, which check nothing; use the real site key in production",
       });
+    }
+    if (env.AI_QUALIFICATION_FIXTURE && env.NODE_ENV !== "test") {
+      context.addIssue({ code: "custom", path: ["AI_QUALIFICATION_FIXTURE"], message: "is only allowed when NODE_ENV is test" });
+    }
+    if (env.AI_QUALIFICATION_ENABLED && !env.ANTHROPIC_API_KEY && !env.AI_QUALIFICATION_FIXTURE && env.NODE_ENV !== "test") {
+      context.addIssue({ code: "custom", path: ["ANTHROPIC_API_KEY"], message: "is required when AI_QUALIFICATION_ENABLED is true" });
     }
     const stripeLive = Boolean(env.STRIPE_SECRET_KEY && /_live_/.test(env.STRIPE_SECRET_KEY));
     if (stripeLive && !env.STRIPE_LIVE_ENABLED) {
@@ -232,6 +265,23 @@ const envSchema = z
       fileStorageDir: env.FILE_STORAGE_DIR ?? (production ? "/var/lib/global-experiment/files" : ".data/files"),
       jobsDriver: env.JOBS_DRIVER ?? (env.NODE_ENV === "test" || pglite ? "inprocess" : "pgboss"),
       turnstile: turnstileConfig(env.NODE_ENV, id(env.TURNSTILE_SECRET_KEY), id(env.TURNSTILE_SITE_KEY), env.TURNSTILE_FIXTURE),
+      aiQualification: {
+        enabled: env.AI_QUALIFICATION_ENABLED,
+        apiKey: id(env.ANTHROPIC_API_KEY),
+        model: env.AI_QUALIFICATION_MODEL,
+        /** Per-field models; a field missing here uses `model`. */
+        fieldModels: {
+          translation: env.AI_QUALIFICATION_MODEL_TRANSLATION,
+          type: env.AI_QUALIFICATION_MODEL_TYPE,
+          significance: env.AI_QUALIFICATION_MODEL_SIGNIFICANCE,
+          comment: env.AI_QUALIFICATION_MODEL_COMMENT,
+          expertise: env.AI_QUALIFICATION_MODEL_EXPERTISE,
+        },
+        dailyCap: env.AI_QUALIFICATION_DAILY_CAP,
+        maxAttempts: env.AI_QUALIFICATION_MAX_ATTEMPTS,
+        timeoutSeconds: env.AI_QUALIFICATION_TIMEOUT_SECONDS,
+        fixture: env.AI_QUALIFICATION_FIXTURE,
+      },
       donationPreviewToken: id(env.DONATIONS_PREVIEW_TOKEN),
       donationDefaults: {
         enabled: env.DONATIONS_ENABLED,
