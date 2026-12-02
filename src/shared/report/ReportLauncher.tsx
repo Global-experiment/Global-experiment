@@ -1,13 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { reportHref, type ReportKind } from "@/shared/navigation/sourcePage";
 import { useCurrentSourcePage } from "@/shared/navigation/useCurrentSourcePage";
 import { Button } from "@/shared/ui/Button";
 import type { IconName } from "@/shared/ui/icons";
 import { parseReportDraft, readReportDraftRaw, reportDraftKey } from "./reportDraft";
-import { composerHref } from "./reportLinks";
+import { composerHref, openReportForm } from "./reportLinks";
 import { ReportQualificationSheet } from "./ReportQualificationSheet";
 
 type Launch = (kind: ReportKind, source: string) => void;
@@ -20,11 +19,12 @@ const LauncherContext = createContext<Launch | null>(null);
  * actions, page-action menus, Treasury stat sheets…) opens this one
  * qualification sheet over the current page; its CTA navigates to the
  * composer with the chosen types and the origin page
- * (`composerHref`). Dismissing it (backdrop, Escape, drag) just stays put.
+ * (`composerHref`), with a full page load so the form's bot check can run
+ * (`openReportForm`, OPS-167). Dismissing it (backdrop, Escape, drag) just
+ * stays put.
  * Mounted once for the public site (src/app/(public)/layout.tsx).
  */
 export function ReportLauncherProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
   const [request, setRequest] = useState<{ kind: ReportKind; source: string; id: number } | null>(null);
   const [open, setOpen] = useState(false);
 
@@ -51,7 +51,7 @@ export function ReportLauncherProvider({ children }: { children: ReactNode }) {
           onClose={() => setOpen(false)}
           onConfirm={(types) => {
             setOpen(false);
-            router.push(composerHref(request.kind, request.source, types));
+            openReportForm(composerHref(request.kind, request.source, types));
           }}
         />
       ) : null}
@@ -59,11 +59,10 @@ export function ReportLauncherProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Opens the qualification sheet; outside the provider it falls back to plain navigation. */
+/** Opens the qualification sheet; outside the provider it opens the form itself, with a full page load. */
 export function useReportLauncher(): Launch {
   const launch = useContext(LauncherContext);
-  const router = useRouter();
-  return useCallback<Launch>((kind, source) => (launch ? launch(kind, source) : router.push(reportHref(kind, source))), [launch, router]);
+  return useCallback<Launch>((kind, source) => (launch ? launch(kind, source) : openReportForm(reportHref(kind, source))), [launch]);
 }
 
 /** Plain left-click only; modifier/middle clicks keep the link's own new-tab behaviour. */

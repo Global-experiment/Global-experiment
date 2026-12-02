@@ -363,3 +363,55 @@ test("the list tracks the AI's routing suggestions: an optional column and a fil
   await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "AI routing suggestion" }).click();
   await page.keyboard.press("Escape");
 });
+
+test("the admin's New submission and History event menus open the forms with a full page load, and they send (OPS-167)", async () => {
+  // Only the script's content is stubbed: the page's real policy still decides whether the browser may load it.
+  await page.route("https://challenges.cloudflare.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/javascript",
+      body: `window.turnstile = { render(c, o) { this.o = o; return "w"; }, reset() {}, remove() {}, execute() { setTimeout(() => this.o.callback("fixture-pass"), 0); } };`,
+    }),
+  );
+  // The send is answered here: these tests check that it happens, with the visitor's types and a bot check token;
+  // the intake's own tests send for real (and the API allows 10 sends per 15 minutes from one address).
+  await page.route("**/api/feedback/submissions", (route) => route.fulfill({ status: 201, contentType: "application/json", body: '{"received":true}' }));
+  const blocked: string[] = [];
+  page.on("console", (message) => /Content Security Policy|Refused to load/i.test(message.text()) && blocked.push(message.text()));
+  const sendFromForm = async (kind: "feedback" | "issue", label: string, typeLabel: string, typeKey: string) => {
+    expect(await page.evaluate(() => new URL((performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming).name).pathname)).toBe(`/${kind}`);
+    // Not qualified yet: the form asks for the type itself.
+    const picker = page.getByRole("dialog", { name: kind === "issue" ? "Issue type" : "Feedback type" });
+    await picker.getByText(typeLabel, { exact: true }).click();
+    await picker.getByRole("button", { name: kind === "issue" ? "Report issue" : "Send feedback" }).click();
+    await expect(page.locator("main")).toHaveAttribute("data-report-types", typeLabel);
+    await page.getByLabel(label).fill(`From the admin (OPS-167, ${RUN}).`);
+    const sent = page.waitForRequest((request) => request.url().endsWith("/api/feedback/submissions") && request.method() === "POST");
+    const answer = page.waitForResponse((response) => response.url().endsWith("/api/feedback/submissions"));
+    await page
+      .locator("main")
+      .getByRole("button", { name: kind === "issue" ? "Report issue" : "Send feedback" })
+      .click();
+    expect((await sent).postDataJSON()).toMatchObject({ kind, types: [typeKey], token: "fixture-pass" });
+    expect((await answer).status()).toBe(201);
+  };
+
+  await page.goto("/admin/feedback");
+  await page.getByRole("button", { name: "New submission" }).click();
+  await page.getByRole("dialog", { name: "New submission" }).getByRole("link", { name: "Send feedback" }).click();
+  await expect(page).toHaveURL(/\/feedback\?source=%2Fadmin%2Ffeedback$/);
+  await sendFromForm("feedback", "Your feedback", "Praise", "praise");
+
+  await openSubmission(FEEDBACK_TEXT);
+  await page
+    .locator("[data-history-scroll] [data-history-item]")
+    .first()
+    .getByRole("button", { name: /Actions for this event/ })
+    .click();
+  await page.getByRole("dialog", { name: "Event options" }).getByRole("link", { name: "Report issue" }).click();
+  await expect(page).toHaveURL(/\/issue\?source=%2Fadmin%2Fhistory%3Fevent%3D/);
+  await sendFromForm("issue", "Your issue report", "Crash", "crash");
+  expect(blocked).toEqual([]);
+  await page.unroute("https://challenges.cloudflare.com/**");
+  await page.unroute("**/api/feedback/submissions");
+});

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { reportHref } from "@/shared/navigation/sourcePage";
 import { Timestamp } from "@/shared/format/Timestamp";
@@ -97,14 +96,15 @@ function NewSubmissionControl() {
         label="New submission"
         className="top-[calc(100%+8px)] right-0 flex min-w-44 flex-col p-1"
       >
-        <Link href={reportHref("feedback", "/admin/feedback")} onClick={() => setOpen(false)} className={item}>
+        {/* Plain links: the form needs a full page load for its bot check (OPS-167, ADR 023). */}
+        <a href={reportHref("feedback", "/admin/feedback")} onClick={() => setOpen(false)} className={item}>
           <Icon name="lightbulb" />
           Send feedback
-        </Link>
-        <Link href={reportHref("issue", "/admin/feedback")} onClick={() => setOpen(false)} className={item}>
+        </a>
+        <a href={reportHref("issue", "/admin/feedback")} onClick={() => setOpen(false)} className={item}>
           <Icon name="new_releases" />
           Report issue
-        </Link>
+        </a>
       </Popover>
     </div>
   );
