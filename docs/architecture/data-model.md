@@ -700,15 +700,16 @@ Indexes: `submitted_at` (newest first, the list's default), `kind`,
   prompt_version, model, advice, discard_reason)`: one row per submission
   queued while the setting is on. Status `queued`, `running`, `done` or
   `failed`; `run` grows with each re-run; `last_error` is a code.
-  `advice` (pending the client) is `keep`, `feedback`, `issue` or
-  `discard`, a discard names its reason. No suggested type: the AI's view
+  `advice` is the read-only routing suggestion: `keep`, `feedback` (move
+  to feedback), `issue` (move to issue) or `discard`, a discard names its
+  reason; nothing applies it. No suggested type: the AI's view
   of the type is in its comment.
 - `submission_expertise_suggestions(submission_id, run, position,
   expertise_id, reason)`: as many per run as the AI suggests, in its order;
   a new run adds rows, earlier runs stay.
 - The translation, AI significance score and AI comment stay on
   `submissions` (§6.1); the comment's length is one constant
-  (`AI_COMMENT_LIMIT`, 500 for now). `ai_note` stays unused (the client
+  (`AI_COMMENT_LIMIT`, 3,000; migration 0021 sets the check rule). `ai_note` stays unused (the client
   removed it) and `bot_score` stays empty: the bot check is Turnstile's
   (ADR 023), not the AI's.
 

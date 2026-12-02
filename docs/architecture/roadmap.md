@@ -52,16 +52,19 @@ don't change until the client lifts the hold.
      rate limits, size limits and a bot check (ADR 023); the admin lists
      them and qualifies each one (type, status, significance, routing to
      expertise, decision comment), with History.
-   - **Built, not released (2026-12-02):** the AI qualification, which
-     suggests and a person confirms (ADR 025): off by default; the provider
-     (Anthropic, `claude-haiku-5-5`) and the level descriptions are
-     proposals awaiting the client (Q7, Q12).
+   - **Built, not released (2026-12-03):** the AI qualification, which
+     suggests and a person confirms (ADR 025): off by default, with the
+     client's score ladders; the provider (Anthropic, `claude-haiku-5-5`)
+     is a proposal awaiting the client (Q12).
    - **Still to come:** public summaries (Q31).
 2. **Information notes.** News posts on the public site, edited in the
    admin as CMS documents of a new kind (data-model §5), with versions,
    publication and History like Documentation (Q34).
 3. **Teams and governance,** in five phases (§4).
 4. **Visibility,** its own sprint later. Scoped when it starts.
+
+Later (client, 2026-12-03): an AI scan of the platform's content (including
+admin inputs) that reports issues, to be scoped by time and cost.
 
 Other v0.1 modules (Waitlist, Messages and Emails, Technical dashboard,
 Analytics, People saved views) are not scheduled yet. Each joins the
@@ -238,9 +241,10 @@ for client_.
   empty = new). Is that the full list, and is it the same for feedback and
   issues? _Waiting for client._
 - **Q7 — Scores.** Ranges and meaning of the AI significance score, the
-  human significance score and the bot score; who sets the human one. Proposed
-  (ADR 025): 0–10 with one decimal, issue severity or feedback significance by
-  kind, level descriptions in `levels.ts`; no bot score from the AI. _Waiting for client._
+  human significance score and the bot score; who sets the human one.
+  _Partly answered (2026-12-03):_ 0–10 with one decimal, issue severity or
+  feedback significance by kind, with the client's ladders (`levels.ts`); no
+  bot score (removed). Who sets the human score: _waiting for client._
 - **Q12 — AI provider** for translation and automatic qualification (and
   where its data may be processed). Proposed (ADR 025): Anthropic,
   `claude-haiku-5-5`, one setting. _Waiting for client._

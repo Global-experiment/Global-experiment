@@ -3,11 +3,11 @@
 ## Status
 
 Proposed — 2026-12-02 (OPS-20, OPS-21), with the client's corrections of
-2026-12-02. The provider, the model and the level descriptions are the
-maintainer's proposals to the client (Q7, Q12), still awaiting his
-confirmation; the AI comment's length and the advice are pending his
-answer. Each of these is a setting, a constant or a block of its own, so
-changing it touches one place. Fills in the AI layer of the overview
+2026-12-02 and his answers of 2026-12-03 (score ladders, AI comment length,
+routing suggestion, translation). The provider and the model are the
+maintainer's proposals to the client (Q12), still awaiting his
+confirmation. Each choice is a setting, a constant or a block of its own,
+so changing it touches one place. Fills in the AI layer of the overview
 (§3.5).
 
 ## Context
@@ -23,13 +23,13 @@ and that the bot score can't come from a language model.
 
 ### What it suggests
 
-| Field        | Suggestion                                                                                                                | Stored in                                            |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Translation  | The text in English; **null when it is already English** or can't be understood                                           | `submissions.translation`                            |
-| Significance | One score, 0–10 with one decimal, on the **kind's scale**: issue severity or feedback significance                        | `submissions.ai_significance_score`                  |
-| AI comment   | The assessment, **including the AI's view of the kind and the type**; at most `AI_COMMENT_LIMIT` characters (500 for now) | `submissions.ai_comment`                             |
-| Advice       | `keep`, `feedback`, `issue` or `discard`; a discard names its reason (`spam`, `empty`, `abusive`, `other`). Pending        | `submission_qualifications.advice`, `discard_reason` |
-| Expertise    | **As many entries of the expertise taxonomy as needed**, in order, each with a reason                                     | `submission_expertise_suggestions`                   |
+| Field              | Suggestion                                                                                                                   | Stored in                                            |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Translation        | The text in English, starting with "Translated from <language>:"; **null when it is already English** or can't be understood | `submissions.translation`                            |
+| Significance       | One score, 0–10 with one decimal, on the **kind's scale**: issue severity or feedback significance                           | `submissions.ai_significance_score`                  |
+| AI comment         | The assessment, **including the AI's view of the kind and the type**; at most `AI_COMMENT_LIMIT` characters (3,000)          | `submissions.ai_comment`                             |
+| Routing suggestion | Keep, move to feedback, move to issue, or discard with its reason (`spam`, `empty`, `abusive`, `other`). **Read-only**       | `submission_qualifications.advice`, `discard_reason` |
+| Expertise          | **As many entries of the expertise taxonomy as needed**, in order, each with a reason                                        | `submission_expertise_suggestions`                   |
 
 - **No type suggestion** (client, 2026-12-02). The AI's opinion on the kind
   and the type goes in the AI comment only; there is no stored suggested
@@ -40,31 +40,40 @@ and that the bot score can't come from a language model.
   show it. No migration drops it.
 - **Suggestions only.** Nothing the model returns changes an admin's
   field. The record shows each suggestion next to the admin's value, with
-  **Accept** (significance, each expertise) or **Apply** (advice).
+  **Accept** (significance, each expertise).
   Accepting is a normal edit by that admin: the same validation, the same
   History event, with a note that it came from the AI qualification. It
   needs `feedback.update`. An accepted expertise is **only added**: the
   expertise an admin set is never removed, replaced or reordered.
 - **The AI comment's length** is one constant, `AI_COMMENT_LIMIT` in
   `feedback.schema.ts`: the reply check, the prompt and the database's
-  check rule read it. Changing it (500 now, maybe about 3,000) means that
-  constant and the migration drizzle-kit then generates for the check rule.
-- **The advice is kept apart** while the client decides: its own field in
-  the reply, its own prompt section (`prompts/v1/advice.ts`), its own
-  columns, its own block on the record (`AiAdvice.tsx`) and its own tests
-  (`qualification-advice.e2e.test.ts`). Removing it removes those.
+  check rule read it. The client chose 3,000 (2026-12-03); migration 0021
+  sets the check rule. Changing it again means that constant and the
+  migration drizzle-kit then generates for the check rule.
+- **The routing suggestion is read-only** (client, 2026-12-03). Shown as "AI
+  routing suggestion" (keep, move to feedback, move to issue, discard and
+  its reason) on the record, and as an optional column and a filter in the
+  list, so admins can follow it. Nothing applies it: **the AI never changes
+  a submission's kind or type**, or anything the visitor or an admin set;
+  the record always shows what the visitor chose ("Sent as"), and only an
+  admin changes the kind, by hand. It stays apart: its own field in the
+  reply (`advice`), prompt section (`prompts/v1/advice.ts`), columns, record
+  block (`AiRouting.tsx`) and tests (`qualification-routing.e2e.test.ts`).
 - **No bot score from the model.** A language model can't tell a person
   from a program, and Turnstile (ADR 023) gives no score: every saved
   submission passed the bot check, and the record says "Passed bot check".
   The client then removed the bot score (2026-12-02): `bot_score` stays in
   the database, empty and unused, and the list no longer has a Bot score
   column.
-- **The levels** (0 Negligible … 10 Critical for issues, 0 Negligible …
-  10 Exceptional for feedback) and their descriptions live in one file,
-  `apps/api/src/feedback/qualification/levels.ts`, which the prompts and
-  the record both read. The descriptions are placeholders until the client
-  sends his scales. The duplicate "Critical" is fixed: 8 Severe, 9 Urgent,
-  10 Critical.
+- **The levels** (0 Negligible … 8 Severe, 9 Critical, 10 Exceptional for
+  issues; 0 Negligible … 10 Exceptional for feedback), their descriptions
+  and the guidance above them ("A lack of evidence is not a score of
+  zero.") are the client's, word for word (2026-12-03). They live in one
+  file, `apps/api/src/feedback/qualification/levels.ts`, which the prompts
+  and the record both read.
+- **Translations name their language** (client, 2026-12-03): only non-English
+  text is translated, and the translation starts with "Translated from
+  <language>:"; a reply without it is invalid.
 
 ### When it runs
 
