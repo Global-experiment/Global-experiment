@@ -180,7 +180,7 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
 
   await issueType.getByRole("button", { name: "Visual bug" }).click();
   await page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" }).click();
-  const score = page.getByLabel("Significance score");
+  const score = page.getByLabel("Significance score", { exact: true });
   await score.fill("8.25");
   await score.blur();
   await expect(field("Significance score").getByRole("alert")).toHaveText("Use a number from 0 to 10, with at most one decimal (like 8.2).");
@@ -195,13 +195,14 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
   await openSubmission(ISSUE_TEXT);
   await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { name: "Visual bug" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("Significance score")).toHaveValue("8.2");
-  const updated = page.locator("[data-history-scroll] [data-history-item=updated]");
+  await expect(page.getByLabel("Significance score", { exact: true })).toHaveValue("8.2");
+  // The admin's one event; the AI qualification's run (ADR 025) is the other edit.
+  const updated = page.locator("[data-history-scroll] [data-history-item=updated]").filter({ hasNotText: "AI qualification" });
   await expect(updated).toHaveCount(1);
   await expect(updated).toContainText("Decision comment");
   // The score keeps its decimal in the History too.
   await expect(updated.getByText("8.2", { exact: true })).toBeVisible();
-  await expect(page.locator("[data-record-panel] [data-counter=edits]")).toContainText("1");
+  await expect(page.locator("[data-record-panel] [data-counter=edits]")).toContainText("2");
 });
 
 async function pickExpertise(name: string) {
@@ -285,4 +286,64 @@ test("the unsaved-changes modal (OPS-145) on a submission: Stay, then Submit cha
   const subject = page.locator("[data-history-subject]").first();
   await expect(subject).toHaveText(/^#\d+ · Feedback$/);
   await expect(subject).toHaveAttribute("href", /^\/admin\/feedback\/[0-9a-f-]{36}$/);
+});
+
+test("the AI qualification (ADR 025): suggestions next to the fields, Accept as the admin's edit, Re-run", async () => {
+  // The API's fake provider (AI_QUALIFICATION_FIXTURE) answers: the kind's first type, 6.5, a comment, "keep", two expertise.
+  const text = `Remember the year in the Treasury filters (${RUN}).`;
+  await send("feedback", text, ["ux_friction"]);
+  await openSubmission(text);
+  const field = (label: string) => page.locator(`[data-property="${label}"]`);
+  await expect(page.locator("[data-qualification-status]")).toHaveAttribute("data-qualification-status", "done", { timeout: 15_000 });
+  await expect(field("AI qualification")).toContainText("claude-haiku-5-5 · prompts v1");
+  await expect(field("Bot check")).toContainText("Passed bot check");
+  await expect(field("AI significance score")).toContainText("6.5 · Strong");
+  await expect(field("AI comment")).toContainText("A clear, genuine submission");
+  await expect(field("AI advice")).toContainText("AI suggests Keep as is");
+  await expect(field("AI advice").getByRole("button")).toHaveCount(0);
+  await expect(field("AI note")).toContainText("Type: The text describes this kind of submission.");
+  const acceptType = page.getByRole("button", { name: "Accept the suggested type: Feature request" });
+  await expect(acceptType).toBeVisible();
+  await expect(field("Expertise").locator("[data-suggestion]")).toHaveCount(2);
+  await bothThemes("feedback-ai-qualification-1440");
+  await page.setViewportSize(TABLET);
+  await bothThemes("feedback-ai-qualification-1024");
+  await page.setViewportSize(FRAME);
+
+  // Not over unsaved changes.
+  await page.getByLabel("Decision comment").fill("Draft.");
+  await expect(acceptType).toBeDisabled();
+  await expect(field("AI qualification")).toContainText("Submit or discard your changes to accept a suggestion.");
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.locator("[data-record-panel]").getByRole("button", { name: "Discard changes" }).click();
+
+  await acceptType.click();
+  await expect(page.getByRole("status").filter({ hasText: "Feedback updated" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Feedback type" }).getByRole("button", { name: "Feature request" })).toHaveAttribute("aria-pressed", "true");
+  await expect(field("Feedback type")).toContainText("Accepted");
+  // From the keyboard.
+  await page.getByRole("button", { name: /^Accept the AI significance score/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Significance score", { exact: true })).toHaveValue("6.5");
+  const addExpertise = field("Expertise")
+    .getByRole("button", { name: /^Add the suggested expertise: / })
+    .first();
+  const expertiseName = ((await addExpertise.getAttribute("aria-label")) ?? "").replace("Add the suggested expertise: ", "");
+  await addExpertise.click();
+  await expect(field("Expertise").locator("[data-suggestion]").first()).toContainText("Accepted");
+  await expect(page.locator('[data-relation-picker="expertise"]')).toContainText(expertiseName);
+
+  // History: the run by "AI qualification", each acceptance by the admin, with its note.
+  const history = page.locator("[data-history-scroll]");
+  const run = history.locator("[data-history-item=updated]").filter({ hasText: "Suggestions only: an admin decides." });
+  await expect(run).toHaveCount(1);
+  await expect(run.locator("span.font-bold").first()).toHaveText("AI qualification");
+  await expect(history).toContainText("Accepted the AI qualification's suggested type.");
+  await expect(history).toContainText("Accepted the AI significance score.");
+  await expect(history).toContainText("Accepted an expertise suggested by the AI qualification.");
+
+  await page.getByRole("button", { name: "Re-run qualification" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Qualification queued" })).toBeVisible();
+  await expect(page.locator("[data-qualification-status]")).toHaveAttribute("data-qualification-status", "done", { timeout: 15_000 });
+  await axe();
 });

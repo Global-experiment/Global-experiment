@@ -530,6 +530,32 @@ export interface Submission {
   /** "Last edited at": the last admin edit (the submission time until then). */
   updatedAt: string;
   archivedAt: string | null;
+  qualification: SubmissionQualification;
+}
+
+/** "off": the setting is off; "not_run": sent while it was off (ADR 025). */
+export type QualificationStatus = "off" | "not_run" | "queued" | "running" | "done" | "failed";
+export type QualificationAdvice = "keep" | "feedback" | "issue" | "discard";
+export type DiscardReason = "spam" | "empty" | "abusive" | "other";
+
+/** The AI qualification of a submission: suggestions only, each accepted (or not) by an admin. */
+export interface SubmissionQualification {
+  status: QualificationStatus;
+  run: number | null;
+  attempts: number;
+  finishedAt: string | null;
+  /** A code ("timeout", "invalid_reply"…), never the provider's words. */
+  lastError: string | null;
+  promptVersion: string | null;
+  model: string | null;
+  suggestedType: (VocabularyEntry & { kind: SubmissionKind }) | null;
+  typeReason: string | null;
+  advice: QualificationAdvice | null;
+  discardReason: DiscardReason | null;
+  /** Up to 3, in the AI's order. */
+  expertise: { id: string; name: string; reason: string | null }[];
+  /** The AI significance score's level on the kind's scale ("Strong", "Severe"). */
+  significanceLevel: string | null;
 }
 
 /** The record types that have a detail page with a history. */

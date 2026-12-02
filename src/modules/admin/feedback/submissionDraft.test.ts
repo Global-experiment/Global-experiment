@@ -41,6 +41,21 @@ const submission = (extra: Partial<Submission> = {}): Submission => ({
   decisionComment: null,
   updatedAt: "2026-11-30T10:00:00.000Z",
   archivedAt: null,
+  qualification: {
+    status: "off",
+    run: null,
+    attempts: 0,
+    finishedAt: null,
+    lastError: null,
+    promptVersion: null,
+    model: null,
+    suggestedType: null,
+    typeReason: null,
+    advice: null,
+    discardReason: null,
+    expertise: [],
+    significanceLevel: null,
+  },
   ...extra,
 });
 

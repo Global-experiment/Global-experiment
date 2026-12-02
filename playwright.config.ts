@@ -62,6 +62,9 @@ export default defineConfig({
               // and this Next server as the public site (Checkout return links, origin check).
               STRIPE_FIXTURE: "1",
               TURNSTILE_FIXTURE: "1", // Feedback bot check in-process (NODE_ENV=test only); feedback-intake.spec stubs Cloudflare's script.
+              // AI qualification on, with the API's fake provider (NODE_ENV=test only): no call to Anthropic (ADR 025).
+              AI_QUALIFICATION_ENABLED: "1",
+              AI_QUALIFICATION_FIXTURE: "1",
               // Every suite signs in from this one IP (the owner, invitees, a reset): room above the 5 per 15 minutes.
               E2E_LOGIN_LIMIT: "50",
               // Open for the suites; donate-figma.spec closes them with the setting and uses the preview link.
