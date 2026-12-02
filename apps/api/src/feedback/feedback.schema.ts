@@ -12,10 +12,10 @@ import { expertiseItems } from "../expertise/expertise.schema.js";
 export const SUBMISSION_KINDS = ["feedback", "issue"] as const;
 
 /**
- * The longest AI comment (ADR 025): the reply check, the prompt and the database's check rule all read it. Pending
- * the client (500 now, maybe about 3,000): change it here, then generate the migration of the check rule.
+ * The longest AI comment (ADR 025): the reply check, the prompt and the database's check rule all read it. The
+ * client's answer: 3,000 (2026-12-03). To change it, change it here, then generate the migration of the check rule.
  */
-export const AI_COMMENT_LIMIT = 500;
+export const AI_COMMENT_LIMIT = 3000;
 export type SubmissionKind = (typeof SUBMISSION_KINDS)[number];
 
 /** A submission's decision: Roadmap item or Discarded; none = new. Archiving is the archive action, not a status. */

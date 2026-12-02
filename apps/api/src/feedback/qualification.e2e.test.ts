@@ -121,10 +121,74 @@ describe("AI qualification", () => {
     expect((await s.get(id)).qualification).toMatchObject({ status: "done", attempts: 2, lastError: null });
   });
 
-  it("refuses a reply outside the limits: a score over 10, a comment over 500 characters, an expertise not sent", async () => {
+  it("keeps a comment of up to 3,000 characters, in the database too", async () => {
+    const { id } = await s.sent({}, [{ reply: { ...validReply(), comment: { text: "x".repeat(3000) } } }]);
+    expect((await s.get(id)).aiComment).toHaveLength(3000);
+  });
+
+  it("stores a translation that names its language, and refuses one that doesn't", async () => {
+    const german = { result: "translated", text: "Translated from German: The filters forget the year." } as const;
+    const { id } = await s.sent({ message: "Die Filter vergessen das Jahr.", locale: "de-CH" }, [{ reply: { ...validReply(), translation: german } }]);
+    expect((await s.get(id)).translation).toBe("Translated from German: The filters forget the year.");
+    await s.reset();
+    const bare = { result: "translated", text: "The filters forget the year." } as const;
+    const { qualification } = await s.sent({ message: "Die Filter vergessen das Jahr." }, [{ reply: { ...validReply(), translation: bare } }]);
+    expect(qualification).toMatchObject({ status: "queued", lastError: "invalid_reply" });
+  });
+
+  it("never changes what the visitor sent or what an admin set", async () => {
+    const { id } = await s.sent({ kind: "issue", types: ["functional_bug", "crash"], message: "The menu crashes.", sourcePage: "/treasury", locale: "fr-CH" });
+    const own = { typeKey: "crash", statusKey: "roadmap_item", significanceScore: 3.2, decisionComment: "Seen.", expertiseIds: [s.expertise[4]!.id] };
+    await s.owner.patch(`/api/admin/feedback/${id}`, own).expect(200);
+    const before = await s.get(id);
+    // A new run that disagrees on everything: another kind, a high score, other expertise.
+    const entries = ["E1", "E2", "E3"].map((code) => ({ code, reason: "Needed." }));
+    const disagreeing = { ...validReply(), significance: { score: 9.9 }, advice: { advice: "feedback", discardReason: null }, expertise: { entries } } as const;
+    s.fake.answer({ reply: disagreeing });
+    await s.owner.post(`/api/admin/feedback/${id}/qualification/run`).expect(200);
+    await s.settled(id);
+    const after = await s.get(id);
+    expect(after.qualification).toMatchObject({ status: "done", run: 2, advice: "feedback" });
+    const kept = (record: Record<string, unknown>) => {
+      const {
+        kind,
+        submittedKind,
+        body,
+        pickedTypes,
+        sourcePage,
+        locale,
+        submittedAt,
+        type,
+        status,
+        significanceScore,
+        decisionComment,
+        expertise,
+        updatedAt,
+      } = record;
+      return {
+        kind,
+        submittedKind,
+        body,
+        pickedTypes,
+        sourcePage,
+        locale,
+        submittedAt,
+        type,
+        status,
+        significanceScore,
+        decisionComment,
+        expertise,
+        updatedAt,
+      };
+    };
+    expect(kept(after)).toEqual(kept(before));
+    expect(after.aiSignificanceScore).toBe(9.9);
+  });
+
+  it("refuses a reply outside the limits: a score over 10, a comment over 3,000 characters, an expertise not sent", async () => {
     for (const change of [
       { significance: { score: 10.5 } },
-      { comment: { text: "x".repeat(501) } },
+      { comment: { text: "x".repeat(3001) } },
       { expertise: { entries: [{ code: "E99", reason: "Not in the list." }] } },
     ]) {
       await s.reset();

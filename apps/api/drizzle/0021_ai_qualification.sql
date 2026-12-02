@@ -38,9 +38,11 @@ CREATE TABLE "submission_qualifications" (
 	CONSTRAINT "submission_qualifications_discard_reason_known" CHECK ("submission_qualifications"."discard_reason" is null or ("submission_qualifications"."advice" = 'discard' and "submission_qualifications"."discard_reason" in ('spam', 'empty', 'abusive', 'other')))
 );
 --> statement-breakpoint
+ALTER TABLE "submissions" DROP CONSTRAINT "submissions_ai_comment_length";--> statement-breakpoint
 ALTER TABLE "submission_expertise_suggestions" ADD CONSTRAINT "submission_expertise_suggestions_submission_id_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."submissions"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "submission_expertise_suggestions" ADD CONSTRAINT "submission_expertise_suggestions_expertise_id_expertise_items_id_fk" FOREIGN KEY ("expertise_id") REFERENCES "public"."expertise_items"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "submission_qualifications" ADD CONSTRAINT "submission_qualifications_submission_id_submissions_id_fk" FOREIGN KEY ("submission_id") REFERENCES "public"."submissions"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "submission_expertise_suggestions_expertise_id_idx" ON "submission_expertise_suggestions" USING btree ("expertise_id");--> statement-breakpoint
 CREATE INDEX "submission_qualifications_due_idx" ON "submission_qualifications" USING btree ("status","next_attempt_at");--> statement-breakpoint
-CREATE INDEX "submission_qualifications_started_at_idx" ON "submission_qualifications" USING btree ("started_at");
+CREATE INDEX "submission_qualifications_started_at_idx" ON "submission_qualifications" USING btree ("started_at");--> statement-breakpoint
+ALTER TABLE "submissions" ADD CONSTRAINT "submissions_ai_comment_length" CHECK ("submissions"."ai_comment" is null or length("submissions"."ai_comment") <= 3000);

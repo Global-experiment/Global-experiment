@@ -3,7 +3,14 @@ import { FIELD_MESSAGES, isSignificanceScore } from "../common/field-rules.js";
 import { listQuerySchema } from "../common/listing/list-query.js";
 import { RELATION_LIMITS } from "../common/relation-limits.js";
 import { sanitizeSourcePage } from "../common/source-page-rule.js";
-import { SUBMISSION_KINDS, type DiscardReason, type QualificationAdvice, type QualificationError, type QualificationStatus } from "./feedback.schema.js";
+import {
+  QUALIFICATION_ADVICE,
+  SUBMISSION_KINDS,
+  type DiscardReason,
+  type QualificationAdvice,
+  type QualificationError,
+  type QualificationStatus,
+} from "./feedback.schema.js";
 
 /** Request contracts (validated) and response shapes (stable JSON) for /api/feedback and /api/admin/feedback. */
 
@@ -59,6 +66,8 @@ export const FeedbackListQuery = listQuerySchema({
     /** The admins' feedback or issue type. */
     type: { operators: ["is", "is_not", "is_empty"], value: vocabularyKey },
     expertise: { operators: ["is"], value: z.uuid() },
+    /** The AI's routing suggestion (ADR 025); "is empty" = none (not qualified, or turned off). */
+    routing: { operators: ["is", "is_empty"], value: z.enum(QUALIFICATION_ADVICE) },
     /** The archived view: without it, archived submissions are left out. */
     archived: { operators: ["is"], value: z.enum(["true", "false"]).transform((value) => value === "true") },
   },
@@ -118,7 +127,8 @@ export interface SubmissionExpertiseDto {
 }
 
 /** The suggestions an admin can accept from the record (ADR 025); each is an ordinary edit, recorded in History. */
-export const ACCEPTABLE_SUGGESTIONS = ["significance", "advice", "expertise"] as const;
+/** Not the routing suggestion: it is shown only, never applied (client, 2026-12-03). */
+export const ACCEPTABLE_SUGGESTIONS = ["significance", "expertise"] as const;
 export const AcceptSuggestionRequest = z
   .strictObject({
     suggestion: z.enum(ACCEPTABLE_SUGGESTIONS, "Unknown suggestion."),
@@ -143,7 +153,7 @@ export interface SubmissionQualificationDto {
   lastError: QualificationError | null;
   promptVersion: string | null;
   model: string | null;
-  /** The advice (keep, reclassify, discard): pending the client, kept apart so it can be removed on its own. */
+  /** The routing suggestion (keep, move to feedback, move to issue, discard): read-only, kept apart so it can be removed. */
   advice: QualificationAdvice | null;
   discardReason: DiscardReason | null;
   /** As many as the AI suggests, in its order; accepting one only adds it. */

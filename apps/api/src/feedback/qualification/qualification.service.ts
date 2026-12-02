@@ -33,10 +33,11 @@ const ROWS_PER_JOB = 25;
 /** The wait before attempt n+1: 1 minute, then 5, then 25… */
 const backoffMs = (attempts: number) => 60_000 * 5 ** Math.max(0, attempts - 1);
 
-const ADVICE_LABELS: Record<QualificationAdvice, string> = {
-  keep: "Keep as is",
-  feedback: "Make it a feedback",
-  issue: "Make it an issue",
+/** The routing suggestion as the admins read it (client, 2026-12-03): shown only, never applied. */
+const ROUTING_LABELS: Record<QualificationAdvice, string> = {
+  keep: "Keep",
+  feedback: "Move to feedback",
+  issue: "Move to issue",
   discard: "Discard",
 };
 
@@ -53,12 +54,12 @@ const RUN_FIELDS: readonly FieldSpec<RunView>[] = [
   { field: "translation", label: "Translation", kind: "text", get: (view) => view.translation },
   { field: "aiSignificanceScore", label: "AI significance score", kind: "number", get: (view) => view.aiSignificanceScore },
   { field: "aiComment", label: "AI comment", kind: "text", get: (view) => view.aiComment },
-  { field: "advice", label: "AI advice", kind: "select", get: (view) => view.advice },
+  { field: "advice", label: "AI routing suggestion", kind: "select", get: (view) => view.advice },
   { field: "suggestedExpertise", label: "Suggested expertise", kind: "relation", ordered: true, get: (view) => view.suggestedExpertise as FieldValue },
 ];
 
 const adviceValue = (advice: QualificationAdvice | null, discardReason: string | null) =>
-  advice ? { key: advice, label: advice === "discard" && discardReason ? `${ADVICE_LABELS.discard} (${discardReason})` : ADVICE_LABELS[advice] } : null;
+  advice ? { key: advice, label: advice === "discard" && discardReason ? `${ROUTING_LABELS.discard} (${discardReason})` : ROUTING_LABELS[advice] } : null;
 
 function viewOf(submission: SubmissionDto): RunView {
   const q = submission.qualification;
@@ -148,7 +149,10 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
     return this.feedback.get(id);
   }
 
-  /** Applies one suggestion as the admin's own edit: the same rules and History as "Submit changes". */
+  /**
+   * Applies one suggestion as the admin's own edit: the same rules and History as "Submit changes". The routing
+   * suggestion is never applied (client, 2026-12-03): the kind and type change only by an admin's own hand.
+   */
   async accept(id: string, request: AcceptSuggestionRequest, actor: AuditActor): Promise<SubmissionDto> {
     const submission = await this.feedback.get(id);
     const q = submission.qualification;
@@ -161,12 +165,6 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
       if (submission.aiSignificanceScore === null) refuse("There is no AI significance score.");
       patch = { significanceScore: submission.aiSignificanceScore! };
       note = "Accepted the AI significance score.";
-    } else if (request.suggestion === "advice") {
-      const advice = q.advice;
-      if (advice === "discard") patch = { statusKey: "discarded" };
-      else if (advice === "feedback" || advice === "issue") patch = { kind: advice };
-      else return refuse("There is no advice to apply.");
-      note = "Applied the AI qualification's advice.";
     } else {
       // Only ever adds: the expertise an admin set stays as it is, in its order.
       const suggested = q.expertise.find((item) => item.id === request.expertiseId);

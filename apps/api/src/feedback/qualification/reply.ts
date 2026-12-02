@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AI_COMMENT_LIMIT, DISCARD_REASONS, QUALIFICATION_ADVICE } from "../feedback.schema.js";
+import { TRANSLATION_PREFIX } from "./prompts/v1/translation.js";
 
 /**
  * The one reply format of every field (ADR 025). The provider's structured output follows it, and every reply is
@@ -29,7 +30,9 @@ function fieldSchemas(context: ReplyContext) {
         // A submission is at most 5,000 characters; its translation may run a little longer.
         text: z.string().trim().min(1).max(20_000).nullable(),
       })
-      .refine((value) => (value.result === "translated") === (value.text !== null), "A translation comes with its text, and only then."),
+      .refine((value) => (value.result === "translated") === (value.text !== null), "A translation comes with its text, and only then.")
+      // The client's rule: a translation says which language it comes from.
+      .refine((value) => value.text === null || value.text.startsWith(TRANSLATION_PREFIX), "A translation starts with the language it comes from."),
     significance: z.strictObject({ score: z.number().min(0).max(10).nullable() }),
     comment: z.strictObject({ text: z.string().trim().min(1).max(AI_COMMENT_LIMIT).nullable() }),
     advice: z

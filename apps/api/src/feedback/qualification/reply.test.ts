@@ -5,7 +5,7 @@ import { oneDecimal, parseReply, type QualificationField, type ReplyContext } fr
 const context: ReplyContext = { expertiseCodes: ["E1", "E2", "E3", "E4", "E5"] };
 const all: QualificationField[] = ["translation", "significance", "comment", "advice", "expertise"];
 const valid = {
-  translation: { result: "translated", text: "The menu doesn't open." },
+  translation: { result: "translated", text: "Translated from French: The menu doesn't open." },
   significance: { score: 6.5 },
   comment: { text: "A broken menu: an issue, best typed as a functional bug." },
   advice: { advice: "keep", discardReason: null },
@@ -26,7 +26,7 @@ describe("parseReply", () => {
   });
 
   it("keeps the comment within the one limit, and accepts any number of expertise", () => {
-    expect(AI_COMMENT_LIMIT).toBe(500);
+    expect(AI_COMMENT_LIMIT).toBe(3000);
     expect(parse({ ...valid, comment: { text: "x".repeat(AI_COMMENT_LIMIT) } })).not.toBeNull();
     expect(parse({ ...valid, comment: { text: "x".repeat(AI_COMMENT_LIMIT + 1) } })).toBeNull();
     const five = { entries: ["E5", "E4", "E3", "E2", "E1"].map((code) => ({ code, reason: "x" })) };
@@ -50,6 +50,7 @@ describe("parseReply", () => {
       },
     ],
     ["a translation without its text", { translation: { result: "translated", text: null } }],
+    ["a translation that doesn't name its language", { translation: { result: "translated", text: "The menu doesn't open." } }],
     ["a text with 'already English'", { translation: { result: "already_english", text: "Hello" } }],
   ])("refuses %s", (_name, change) => {
     expect(parse({ ...valid, ...change })).toBeNull();

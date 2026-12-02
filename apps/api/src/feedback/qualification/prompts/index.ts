@@ -1,5 +1,5 @@
 import type { SubmissionKind } from "../../feedback.schema.js";
-import { LEVELS, SCALE_NAMES } from "../levels.js";
+import { LADDER_GUIDANCE, LEVELS, SCALE_NAMES } from "../levels.js";
 import type { QualificationField } from "../reply.js";
 import { ADVICE } from "./v1/advice.js";
 import { COMMENT } from "./v1/comment.js";
@@ -48,7 +48,7 @@ export function buildPrompt(input: PromptInput): { system: string; user: string 
   }
   if (input.fields.includes("significance")) {
     const levels = LEVELS[input.kind].map((level) => `- ${level.score} ${level.name}: ${level.description}`).join("\n");
-    parts.push(`## Scale: ${SCALE_NAMES[input.kind]} (0–10)\n${levels}`);
+    parts.push(`## Scale: ${SCALE_NAMES[input.kind]} (0–10)\n${LADDER_GUIDANCE}\n${levels}`);
   }
   if (input.fields.includes("expertise")) {
     parts.push(`## Expertise list (code: domain › field › expertise)\n${input.expertise.map((entry) => `- ${entry.code}: ${entry.label}`).join("\n")}`);

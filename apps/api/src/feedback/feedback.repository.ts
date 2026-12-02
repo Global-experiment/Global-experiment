@@ -148,6 +148,21 @@ export class FeedbackRepository {
               .where(and(eq(submissionExpertise.submissionId, submissions.id), eq(submissionExpertise.expertiseId, value))),
           ),
         );
+      } else if (filter.field === "routing") {
+        // The AI's routing suggestion lives on the qualification row; "is empty" = no suggestion.
+        const suggested = (advice?: string) =>
+          exists(
+            this.db
+              .select({ one: sql`1` })
+              .from(submissionQualifications)
+              .where(
+                and(
+                  eq(submissionQualifications.submissionId, submissions.id),
+                  advice ? eq(submissionQualifications.advice, advice) : isNotNull(submissionQualifications.advice),
+                ),
+              ),
+          );
+        conditions.push(filter.operator === "is" ? suggested(value) : not(suggested()));
       } else if (filter.field === "status" || filter.field === "type") {
         const target = column[filter.field];
         if (filter.operator === "is") conditions.push(eq(target, value));

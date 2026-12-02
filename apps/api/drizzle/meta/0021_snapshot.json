@@ -1,5 +1,5 @@
 {
-  "id": "4a54060f-8659-4a6c-8c77-41039d29913b",
+  "id": "2b02bfda-44f2-4c06-84f6-7ab8270cdddb",
   "prevId": "0fd34fc8-e21e-4e0e-a0d5-8db390f61f4f",
   "version": "7",
   "dialect": "postgresql",
@@ -3612,7 +3612,7 @@
         },
         "submissions_ai_comment_length": {
           "name": "submissions_ai_comment_length",
-          "value": "\"submissions\".\"ai_comment\" is null or length(\"submissions\".\"ai_comment\") <= 500"
+          "value": "\"submissions\".\"ai_comment\" is null or length(\"submissions\".\"ai_comment\") <= 3000"
         },
         "submissions_ai_note_length": {
           "name": "submissions_ai_note_length",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AI_COMMENT_LIMIT } from "../feedback.schema.js";
-import { FEEDBACK_SIGNIFICANCE, ISSUE_SEVERITY, levelName } from "./levels.js";
+import { FEEDBACK_SIGNIFICANCE, ISSUE_SEVERITY, LADDER_GUIDANCE, levelName } from "./levels.js";
 import { buildPrompt, PROMPT_VERSION } from "./prompts/index.js";
 import { ADVICE } from "./prompts/v1/advice.js";
 import { COMMENT } from "./prompts/v1/comment.js";
@@ -16,7 +16,7 @@ describe("the levels", () => {
       expect(new Set(scale.map((level) => level.name)).size).toBe(11);
       for (const level of scale) expect(level.description.length).toBeGreaterThan(0);
     }
-    expect(ISSUE_SEVERITY.slice(8).map((level) => level.name)).toEqual(["Severe", "Urgent", "Critical"]);
+    expect(ISSUE_SEVERITY.slice(8).map((level) => level.name)).toEqual(["Severe", "Critical", "Exceptional"]);
   });
 
   it("names a score's level on its kind's scale", () => {
@@ -57,7 +57,7 @@ describe("the prompts (v1)", () => {
       sourcePath: null,
       locale: null,
     });
-    expect(prompt.system).toContain("## Scale: issue severity (0–10)\n- 0 Negligible:");
+    expect(prompt.system).toContain(`## Scale: issue severity (0–10)\n${LADDER_GUIDANCE}\n- 0 Negligible: No meaningful effect`);
     expect(prompt.system).toContain("- 8 Severe:");
     // No type suggestion: the comment gives the AI's view of the type, from the kind's list, within the one limit.
     expect(prompt.system).not.toContain("## type");
