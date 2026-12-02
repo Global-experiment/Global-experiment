@@ -81,29 +81,24 @@ export function QualificationStatus({
   );
 }
 
-/**
- * One AI suggestion under a field: "AI suggests: <value>", its reason, and Accept. `accepted`: the field already
- * holds it. `acceptLabel` names the action for screen readers ("Accept the suggested type: Crash").
- */
-export function Suggestion({
-  value,
-  reason,
-  accepted,
-  canAccept,
-  disabled,
-  acceptLabel,
-  actionText = "Accept",
-  onAccept,
-}: {
-  value: ReactNode;
-  reason?: string | null;
+/** Accepting a suggestion, where it can be accepted. */
+export interface SuggestionAccept {
+  /** The field already holds it. */
   accepted: boolean;
-  canAccept: boolean;
+  /** The viewer may accept it (feedback.update). */
+  allowed: boolean;
   disabled: boolean;
-  acceptLabel: string;
+  /** Names the action for screen readers; starts with the button's text ("Accept the AI significance score: 6.5"). */
+  label: string;
   actionText?: string;
   onAccept: () => void;
-}) {
+}
+
+/**
+ * One AI suggestion under a field: "AI suggests: <value>", its reason, and Accept when it can be accepted (the
+ * routing suggestion can't: it is shown only).
+ */
+export function Suggestion({ value, reason, accept }: { value: ReactNode; reason?: string | null; accept?: SuggestionAccept }) {
   return (
     <div data-suggestion className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 text-meta text-text-muted">
       {/* The icon inside the text, so a narrow row wraps them together. */}
@@ -112,14 +107,14 @@ export function Suggestion({
         AI suggests <span className="font-bold text-text-primary">{value}</span>
         {reason ? <> — {reason}</> : null}
       </span>
-      {accepted ? (
+      {accept?.accepted ? (
         <span className="inline-flex items-center gap-1 text-text-primary">
           <AdminIcon name="check_circle" />
           Accepted
         </span>
-      ) : canAccept ? (
-        <AdminButton icon="check_circle" aria-label={acceptLabel} disabled={disabled} onClick={onAccept}>
-          {actionText}
+      ) : accept?.allowed ? (
+        <AdminButton icon="check_circle" aria-label={accept.label} disabled={accept.disabled} onClick={accept.onAccept}>
+          {accept.actionText ?? "Accept"}
         </AdminButton>
       ) : null}
     </div>

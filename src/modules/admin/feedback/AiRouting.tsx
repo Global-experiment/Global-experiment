@@ -5,41 +5,29 @@ import { PropertyRow, ReadOnlyValue } from "../ui/RecordForm";
 import { Suggestion } from "./QualificationParts";
 
 /**
- * The AI qualification's advice on a submission (ADR 025): keep it, make it a feedback or an issue, or discard it
- * (with a reason), with Apply. Pending the client's answer, it is one block of its own: removing the advice
- * removes this file and its one line in FeedbackRecord.
+ * The AI qualification's routing suggestion (ADR 025): keep, move to feedback, move to issue, or discard (with the
+ * reason). Read-only (client, 2026-12-03): nothing applies it; the admin changes the kind by hand, and "Sent as"
+ * always shows what the visitor chose. One block of its own: removing the suggestion removes this file, its line in
+ * FeedbackRecord and its column and filter in FeedbackList.
  */
 
-const ADVICE_LABEL: Record<QualificationAdvice, string> = {
-  keep: "Keep as is",
-  feedback: "Make it a feedback",
-  issue: "Make it an issue",
+export const ROUTING_LABEL: Record<QualificationAdvice, string> = {
+  keep: "Keep",
+  feedback: "Move to feedback",
+  issue: "Move to issue",
   discard: "Discard",
 };
 
 const DISCARD_LABEL: Record<DiscardReason, string> = { spam: "spam", empty: "empty text", abusive: "abusive", other: "not usable" };
 
-export const adviceText = (advice: QualificationAdvice, reason: DiscardReason | null) =>
-  advice === "discard" && reason ? `${ADVICE_LABEL.discard} (${DISCARD_LABEL[reason]})` : ADVICE_LABEL[advice];
+export const routingText = (advice: QualificationAdvice, reason: DiscardReason | null) =>
+  advice === "discard" && reason ? `${ROUTING_LABEL.discard} (${DISCARD_LABEL[reason]})` : ROUTING_LABEL[advice];
 
-export function AiAdvice({ submission, canApply, disabled, onApply }: { submission: Submission; canApply: boolean; disabled: boolean; onApply: () => void }) {
+export function AiRouting({ submission }: { submission: Submission }) {
   const { advice, discardReason } = submission.qualification;
-  const applied = advice === "discard" ? submission.status?.key === "discarded" : advice === submission.kind;
   return (
-    <PropertyRow icon="select" label="AI advice">
-      {advice ? (
-        <Suggestion
-          value={adviceText(advice, discardReason)}
-          accepted={applied}
-          canAccept={canApply && advice !== "keep"}
-          disabled={disabled}
-          actionText="Apply"
-          acceptLabel={`Apply the AI advice: ${adviceText(advice, discardReason)}`}
-          onAccept={onApply}
-        />
-      ) : (
-        <ReadOnlyValue>—</ReadOnlyValue>
-      )}
+    <PropertyRow icon="select" label="AI routing suggestion">
+      {advice ? <Suggestion value={routingText(advice, discardReason)} /> : <ReadOnlyValue>—</ReadOnlyValue>}
     </PropertyRow>
   );
 }

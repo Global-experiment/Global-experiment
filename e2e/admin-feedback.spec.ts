@@ -111,6 +111,8 @@ test("the list (p8): title, New submission, the tabs, search, sort and filters, 
   await expect(views.getByRole("button", { name: "Issues" })).toBeVisible();
   // Newest first (p8: "Submitted at ↓").
   await expect(page.getByRole("button", { name: /Last submitted at first/ })).toBeVisible();
+  // allInnerTexts doesn't wait: on a first compile the table may not be drawn yet.
+  await expect(page.locator("thead th").first()).toBeVisible();
   const headers = await page.locator("thead th").allInnerTexts();
   // No Bot score: the client removed it (the record says "Passed bot check").
   expect(headers.map((header) => header.trim()).slice(0, 5)).toEqual(["Submission text", "Translation", "AI significance score", "AI comment", "Status"]);
@@ -296,8 +298,10 @@ test("the AI qualification (ADR 025): suggestions next to the fields, Accept as 
   await expect(field("AI comment")).toContainText("A clear, genuine submission of the right kind");
   await expect(field("Feedback type").locator("[data-suggestion]")).toHaveCount(0);
   await expect(field("AI note")).toHaveCount(0);
-  await expect(field("AI advice")).toContainText("AI suggests Keep as is");
-  await expect(field("AI advice").getByRole("button")).toHaveCount(0);
+  // The routing suggestion is shown only (client, 2026-12-03); "Sent as" keeps what the visitor chose.
+  await expect(field("AI routing suggestion")).toContainText("AI suggests Keep");
+  await expect(field("AI routing suggestion").getByRole("button")).toHaveCount(0);
+  await expect(field("Sent as")).toContainText("Feedback · UX friction");
   const acceptScore = page.getByRole("button", { name: /^Accept the AI significance score/ });
   await expect(acceptScore).toBeVisible();
   await expect(field("Expertise").locator("[data-suggestion]")).toHaveCount(2);
@@ -339,4 +343,23 @@ test("the AI qualification (ADR 025): suggestions next to the fields, Accept as 
   await expect(page.getByRole("status").filter({ hasText: "Qualification queued" })).toBeVisible();
   await expect(page.locator("[data-qualification-status]")).toHaveAttribute("data-qualification-status", "done", { timeout: 15_000 });
   await axe();
+});
+
+test("the list tracks the AI's routing suggestions: an optional column and a filter (read-only)", async () => {
+  // This run's submissions were all qualified by the fake provider, which suggests keeping them.
+  await page.goto(`/admin/feedback?q=${RUN}&filter=routing%3Ais%3Akeep`);
+  await expect(rows().first()).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "AI routing suggestion", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "AI routing suggestion" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("columnheader", { name: "AI routing suggestion", exact: true })).toBeVisible();
+  await expect(rows().first()).toContainText("Keep");
+  await bothThemes("feedback-routing-list-1440");
+  await page.goto(`/admin/feedback?q=${RUN}&filter=routing%3Ais%3Adiscard`);
+  await expect(page.getByText("No submissions match this search or these filters.")).toBeVisible();
+  // Back to the default columns for the suites after this one.
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "AI routing suggestion" }).click();
+  await page.keyboard.press("Escape");
 });

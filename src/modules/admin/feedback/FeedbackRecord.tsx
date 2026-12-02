@@ -14,7 +14,7 @@ import { AdminButton, focusRing, StatusMessage } from "../ui/controls";
 import { useFieldValidation } from "../ui/fieldValidation";
 import { AutoGrowTextarea, invalidProps, Pills, PropertyRow, ReadOnlyText, ReadOnlyValue, RecordDivider, recordInput } from "../ui/RecordForm";
 import { useToast } from "../ui/Toast";
-import { AiAdvice } from "./AiAdvice";
+import { AiRouting } from "./AiRouting";
 import { QualificationStatus, Suggestion } from "./QualificationParts";
 import { CHECKED, formatScore, KIND_LABEL, patchFor, submissionDraftErrors, toDraft, withKind, type SubmissionDraft } from "./submissionDraft";
 
@@ -107,7 +107,7 @@ export function FeedbackRecord({ id }: { id: string }) {
   }
 
   /** One AI suggestion, applied by the API as this admin's edit (History records it). */
-  async function accept(suggestion: "significance" | "advice" | "expertise", expertiseId?: string) {
+  async function accept(suggestion: "significance" | "expertise", expertiseId?: string) {
     setBusy("accepting");
     setError(null);
     try {
@@ -194,7 +194,7 @@ export function FeedbackRecord({ id }: { id: string }) {
       <PropertyRow icon="title" label="AI comment">
         <ReadOnlyText>{orDash(loaded.aiComment)}</ReadOnlyText>
       </PropertyRow>
-      <AiAdvice submission={loaded} canApply={canUpdate} disabled={acceptDisabled} onApply={() => void accept("advice")} />
+      <AiRouting submission={loaded} />
       <PropertyRow icon="schedule" label="Submitted at">
         <ReadOnlyValue>
           <Timestamp value={loaded.submittedAt} format="full" />
@@ -224,12 +224,14 @@ export function FeedbackRecord({ id }: { id: string }) {
             key={item.id}
             value={item.name}
             reason={item.reason}
-            accepted={loaded.expertise.some((linked) => linked.id === item.id)}
-            canAccept={canUpdate}
-            disabled={acceptDisabled}
-            actionText="Add"
-            acceptLabel={`Add the suggested expertise: ${item.name}`}
-            onAccept={() => void accept("expertise", item.id)}
+            accept={{
+              accepted: loaded.expertise.some((linked) => linked.id === item.id),
+              allowed: canUpdate,
+              disabled: acceptDisabled,
+              actionText: "Add",
+              label: `Add the suggested expertise: ${item.name}`,
+              onAccept: () => void accept("expertise", item.id),
+            }}
           />
         ))}
       </PropertyRow>
@@ -257,11 +259,13 @@ export function FeedbackRecord({ id }: { id: string }) {
         {aiScore ? (
           <Suggestion
             value={aiScore}
-            accepted={loaded.significanceScore === loaded.aiSignificanceScore}
-            canAccept={canUpdate}
-            disabled={acceptDisabled}
-            acceptLabel={`Accept the AI significance score: ${aiScore}`}
-            onAccept={() => void accept("significance")}
+            accept={{
+              accepted: loaded.significanceScore === loaded.aiSignificanceScore,
+              allowed: canUpdate,
+              disabled: acceptDisabled,
+              label: `Accept the AI significance score: ${aiScore}`,
+              onAccept: () => void accept("significance"),
+            }}
           />
         ) : null}
       </PropertyRow>
