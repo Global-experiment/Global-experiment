@@ -516,6 +516,7 @@ export interface Submission {
   submittedAt: string;
   externalSubmissionId: string | null;
   translation: string | null;
+  /** Unused: the client removed the bot score; never shown (the record says "Passed bot check"). */
   botScore: number | null;
   aiSignificanceScore: number | null;
   aiComment: string | null;

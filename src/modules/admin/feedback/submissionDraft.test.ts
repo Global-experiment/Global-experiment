@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FeedbackOptions, Submission } from "../api/types";
-import { formatBotScore, formatScore, patchFor, submissionDraftErrors, toDraft, withKind } from "./submissionDraft";
+import { formatScore, patchFor, submissionDraftErrors, toDraft, withKind } from "./submissionDraft";
 
 // Test fixtures only.
 const OPTIONS: FeedbackOptions = {
@@ -98,6 +98,5 @@ describe("a submission's draft", () => {
     expect(formatScore(8.2)).toBe("8.2");
     expect(formatScore(7)).toBe("7.0");
     expect(formatScore(null)).toBe("");
-    expect(formatBotScore(0.02)).toBe("0.02");
   });
 });

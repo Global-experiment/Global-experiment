@@ -112,14 +112,8 @@ test("the list (p8): title, New submission, the tabs, search, sort and filters, 
   // Newest first (p8: "Submitted at ↓").
   await expect(page.getByRole("button", { name: /Last submitted at first/ })).toBeVisible();
   const headers = await page.locator("thead th").allInnerTexts();
-  expect(headers.map((header) => header.trim()).slice(0, 6)).toEqual([
-    "Submission text",
-    "Translation",
-    "Bot score",
-    "AI significance score",
-    "AI comment",
-    "Status",
-  ]);
+  // No Bot score: the client removed it (the record says "Passed bot check").
+  expect(headers.map((header) => header.trim()).slice(0, 5)).toEqual(["Submission text", "Translation", "AI significance score", "AI comment", "Status"]);
   // Both of this run's submissions, the issue (sent last) first.
   await page.getByRole("searchbox", { name: "Search submissions" }).fill(RUN);
   await expect(rows()).toHaveCount(2);

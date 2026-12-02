@@ -56,7 +56,9 @@ and that the bot score can't come from a language model.
 - **No bot score from the model.** A language model can't tell a person
   from a program, and Turnstile (ADR 023) gives no score: every saved
   submission passed the bot check, and the record says "Passed bot check".
-  `bot_score` stays empty.
+  The client then removed the bot score (2026-12-02): `bot_score` stays in
+  the database, empty and unused, and the list no longer has a Bot score
+  column.
 - **The levels** (0 Negligible … 10 Critical for issues, 0 Negligible …
   10 Exceptional for feedback) and their descriptions live in one file,
   `apps/api/src/feedback/qualification/levels.ts`, which the prompts and
