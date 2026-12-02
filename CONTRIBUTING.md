@@ -73,7 +73,8 @@ what needs outside services:
 | Part | Without keys | To work on it |
 |---|---|---|
 | Donations | The donate page says "Donations are unavailable" | Your **own** Stripe account's test keys (`sk_test_…`, `pk_test_…`) and `DONATIONS_ENABLED=true` — see [docs/operations/stripe.md](docs/operations/stripe.md) |
-| Email, AI | Not built yet | — |
+| AI qualification of feedbacks and issues | Off: the record says "Turned off" | Your **own** Anthropic API key and `AI_QUALIFICATION_ENABLED=true` (each submission is a paid call; the tests use a fake provider) |
+| Email | Not built yet | — |
 
 Every variable is described in [.env.example](.env.example).
 

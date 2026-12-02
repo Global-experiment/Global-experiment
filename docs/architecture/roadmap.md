@@ -52,8 +52,11 @@ don't change until the client lifts the hold.
      rate limits, size limits and a bot check (ADR 023); the admin lists
      them and qualifies each one (type, status, significance, routing to
      expertise, decision comment), with History.
-   - **Still to come:** the automatic qualification, which suggests and a
-     person confirms (provider, Q12), and public summaries (Q31).
+   - **Built, not released (2026-12-02):** the AI qualification, which
+     suggests and a person confirms (ADR 025): off by default; the provider
+     (Anthropic, `claude-haiku-5-5`) and the level descriptions are
+     proposals awaiting the client (Q7, Q12).
+   - **Still to come:** public summaries (Q31).
 2. **Information notes.** News posts on the public site, edited in the
    admin as CMS documents of a new kind (data-model §5), with versions,
    publication and History like Documentation (Q34).
@@ -235,9 +238,12 @@ for client_.
   empty = new). Is that the full list, and is it the same for feedback and
   issues? _Waiting for client._
 - **Q7 — Scores.** Ranges and meaning of the AI significance score, the
-  human significance score and the bot score; who sets the human one. _Waiting for client._
+  human significance score and the bot score; who sets the human one. Proposed
+  (ADR 025): 0–10 with one decimal, issue severity or feedback significance by
+  kind, level descriptions in `levels.ts`; no bot score from the AI. _Waiting for client._
 - **Q12 — AI provider** for translation and automatic qualification (and
-  where its data may be processed). _Waiting for client._
+  where its data may be processed). Proposed (ADR 025): Anthropic,
+  `claude-haiku-5-5`, one setting. _Waiting for client._
 - **Q31 — Public summaries.** Are decisions on feedback ever shown
   publicly (e.g. "Roadmap item"), or is everything admin-only in v0.1? _Waiting for client._
 
