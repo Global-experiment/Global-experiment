@@ -13,7 +13,10 @@ export interface ViewTab {
  * Figma's saved-view tabs (admin-desktop.pdf p2): the current view white
  * with the filled glyph, the others muted with the table glyph, 16px
  * apart; past `maxVisible` the rest collapse into a muted "+N" that opens
- * them in a popover. Only "All" exists until the client defines the views
+ * them in a popover. The tabs sit in a strip that scrolls sideways under a
+ * fade (AdminListPage), which would cut an anchored panel off, so the
+ * popover opens in the top layer, under "+N" (Feedbacks and issues'
+ * Archived view, 2026-12-03). Only "All" exists until the client defines the views
  * (Sourcing, Discussions, Contributors, Collaborators…); each new view is
  * one more entry here, with its filters behind `onSelect`.
  */
@@ -69,13 +72,7 @@ export function ViewTabs({
           >
             +{overflow.length}
           </button>
-          <Popover
-            open={open}
-            onClose={() => setOpen(false)}
-            triggerRef={more}
-            label="More views"
-            className="top-[calc(100%+8px)] left-0 flex min-w-40 flex-col gap-2 p-2"
-          >
+          <Popover open={open} onClose={() => setOpen(false)} triggerRef={more} label="More views" layer="top" className="flex min-w-40 flex-col gap-2 p-2">
             {overflow.map((view) => (
               <span key={view.id}>{tab(view)}</span>
             ))}

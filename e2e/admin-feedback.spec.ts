@@ -415,3 +415,55 @@ test("the admin's New submission and History event menus open the forms with a f
   await page.unroute("https://challenges.cloudflare.com/**");
   await page.unroute("**/api/feedback/submissions");
 });
+
+test('"+1" opens the overflow views, so the Archived view is reachable: archive, find it there, restore it', async () => {
+  const text = `Archived view check (${RUN}).`;
+  await send("issue", text, ["broken_link"]);
+  await openSubmission(text);
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Issue archived" })).toBeVisible();
+
+  const more = page.getByRole("button", { name: "1 more views" });
+  const archivedOption = page.getByRole("dialog", { name: "More views" }).getByRole("button", { name: "Archived" });
+  for (const viewport of [FRAME, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto(`/admin/feedback?q=${encodeURIComponent(text)}`);
+    await expect(page.getByText("No submissions match this search or these filters.")).toBeVisible();
+
+    // The keyboard: Enter opens, Escape closes and gives focus back to "+1".
+    await more.focus();
+    await page.keyboard.press("Enter");
+    await expect(archivedOption).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(archivedOption).toBeHidden();
+    await expect(more).toBeFocused();
+
+    await more.click();
+    // Visible and on top: nothing covers the option (the strip used to cut the panel off).
+    await expect(archivedOption).toBeVisible();
+    expect(
+      await archivedOption.evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      }),
+    ).toBe(true);
+    await bothThemes(`feedback-more-views-${viewport.width}`);
+    await archivedOption.click();
+    // A view starts without the search: look for this run's record inside it.
+    await expect(page).toHaveURL(/view=archived/);
+    await page.getByRole("searchbox", { name: "Search submissions" }).fill(text);
+    await expect(rows()).toHaveCount(1);
+    await expect(rows().first()).toContainText(text);
+  }
+
+  await page.setViewportSize(FRAME);
+  await rows().first().getByRole("link").first().click();
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Issue restored" })).toBeVisible();
+  await page.goto(`/admin/feedback?q=${encodeURIComponent(text)}`);
+  await expect(page.getByRole("group", { name: "Views" }).getByRole("button", { name: "All submissions" })).toHaveAttribute("aria-pressed", "true");
+  await expect(rows()).toHaveCount(1);
+  await expect(rows().first()).toContainText(text);
+});
