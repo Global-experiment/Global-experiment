@@ -223,7 +223,7 @@ describe("parseConfig — AI qualification (ADR 025)", () => {
       enabled: false,
       apiKey: undefined,
       model: "claude-haiku-5-5",
-      fieldModels: { translation: undefined, type: undefined, significance: undefined, comment: undefined, expertise: undefined },
+      fieldModels: { translation: undefined, significance: undefined, comment: undefined, advice: undefined, expertise: undefined },
       dailyCap: 100,
       maxAttempts: 3,
       timeoutSeconds: 60,

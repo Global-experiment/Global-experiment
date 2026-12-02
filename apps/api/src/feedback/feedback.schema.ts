@@ -10,6 +10,12 @@ import { expertiseItems } from "../expertise/expertise.schema.js";
  */
 
 export const SUBMISSION_KINDS = ["feedback", "issue"] as const;
+
+/**
+ * The longest AI comment (ADR 025): the reply check, the prompt and the database's check rule all read it. Pending
+ * the client (500 now, maybe about 3,000): change it here, then generate the migration of the check rule.
+ */
+export const AI_COMMENT_LIMIT = 500;
 export type SubmissionKind = (typeof SUBMISSION_KINDS)[number];
 
 /** A submission's decision: Roadmap item or Discarded; none = new. Archiving is the archive action, not a status. */
@@ -114,7 +120,7 @@ export const submissions = pgTable(
     check("submissions_translation_length", sql`${table.translation} is null or length(${table.translation}) <= 20000`),
     check("submissions_bot_score_range", sql`${table.botScore} is null or ${table.botScore} between 0 and 1`),
     check("submissions_ai_significance_range", sql`${table.aiSignificanceScore} is null or ${table.aiSignificanceScore} between 0 and 10`),
-    check("submissions_ai_comment_length", sql`${table.aiComment} is null or length(${table.aiComment}) <= 500`),
+    check("submissions_ai_comment_length", sql`${table.aiComment} is null or length(${table.aiComment}) <= ${sql.raw(String(AI_COMMENT_LIMIT))}`),
     check("submissions_ai_note_length", sql`${table.aiNote} is null or length(${table.aiNote}) <= 5000`),
     check("submissions_significance_range", sql`${table.significanceScore} is null or ${table.significanceScore} between 0 and 10`),
     check("submissions_decision_comment_length", sql`${table.decisionComment} is null or length(${table.decisionComment}) <= 5000`),
@@ -186,7 +192,8 @@ export type QualificationError = (typeof QUALIFICATION_ERRORS)[number];
 
 /**
  * The AI qualification of one submission (ADR 025, migration 0021): its progress, and the suggestions that have
- * no column on the submission. Translation, AI significance score, AI comment and AI note stay on `submissions`.
+ * no column on the submission. Translation, AI significance score and AI comment stay on `submissions` (the AI note
+ * column stays there unused: the client removed the field).
  * A re-run is a new `run` on the same row; earlier runs stay in History. Nothing here is ever deleted (ADR 017).
  */
 export const submissionQualifications = pgTable(
@@ -210,23 +217,13 @@ export const submissionQualifications = pgTable(
     promptVersion: text("prompt_version"),
     /** The model, or "field: model" pairs when a field has its own. */
     model: text("model"),
-    suggestedTypeKey: text("suggested_type_key"),
-    /** The kind the type was suggested for: a type of that kind (composite foreign key). */
-    suggestedTypeKind: text("suggested_type_kind"),
-    typeReason: text("type_reason"),
+    /** The advice (keep, reclassify, discard): its own columns, removable on its own (pending the client, ADR 025). */
     advice: text("advice"),
     discardReason: text("discard_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    foreignKey({
-      name: "submission_qualifications_suggested_type_fk",
-      columns: [table.suggestedTypeKey, table.suggestedTypeKind],
-      foreignColumns: [submissionTypes.key, submissionTypes.kind],
-    })
-      .onDelete("restrict")
-      .onUpdate("cascade"),
     index("submission_qualifications_due_idx").on(table.status, table.nextAttemptAt),
     index("submission_qualifications_started_at_idx").on(table.startedAt),
     check("submission_qualifications_status_known", sql`${table.status} in ('queued', 'running', 'done', 'failed')`),
@@ -238,8 +235,6 @@ export const submissionQualifications = pgTable(
     ),
     check("submission_qualifications_prompt_version_length", sql`${table.promptVersion} is null or length(${table.promptVersion}) between 1 and 40`),
     check("submission_qualifications_model_length", sql`${table.model} is null or length(${table.model}) between 1 and 300`),
-    check("submission_qualifications_type_pair", sql`(${table.suggestedTypeKey} is null) = (${table.suggestedTypeKind} is null)`),
-    check("submission_qualifications_type_reason_length", sql`${table.typeReason} is null or length(${table.typeReason}) <= 300`),
     check("submission_qualifications_advice_known", sql`${table.advice} is null or ${table.advice} in ('keep', 'feedback', 'issue', 'discard')`),
     check(
       "submission_qualifications_discard_reason_known",
@@ -248,7 +243,7 @@ export const submissionQualifications = pgTable(
   ],
 );
 
-/** The expertise the AI suggests for a submission: up to 3 per run, in order. The admin's links stay their own. */
+/** The expertise the AI suggests for a submission: as many as needed per run, in order. The admin's links stay their own. */
 export const submissionExpertiseSuggestions = pgTable(
   "submission_expertise_suggestions",
   {
@@ -256,7 +251,7 @@ export const submissionExpertiseSuggestions = pgTable(
       .notNull()
       .references(() => submissions.id, { onDelete: "restrict" }),
     run: integer("run").notNull(),
-    /** 1 to 3: the AI's order. */
+    /** 1, 2, 3…: the AI's order. */
     position: integer("position").notNull(),
     expertiseId: uuid("expertise_id")
       .notNull()
@@ -269,7 +264,7 @@ export const submissionExpertiseSuggestions = pgTable(
     unique("submission_expertise_suggestions_once").on(table.submissionId, table.run, table.expertiseId),
     index("submission_expertise_suggestions_expertise_id_idx").on(table.expertiseId),
     check("submission_expertise_suggestions_run_positive", sql`${table.run} > 0`),
-    check("submission_expertise_suggestions_position_range", sql`${table.position} between 1 and 3`),
+    check("submission_expertise_suggestions_position_positive", sql`${table.position} > 0`),
     check("submission_expertise_suggestions_reason_length", sql`${table.reason} is null or length(${table.reason}) <= 300`),
   ],
 );

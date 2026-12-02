@@ -3,14 +3,7 @@ import { FIELD_MESSAGES, isSignificanceScore } from "../common/field-rules.js";
 import { listQuerySchema } from "../common/listing/list-query.js";
 import { RELATION_LIMITS } from "../common/relation-limits.js";
 import { sanitizeSourcePage } from "../common/source-page-rule.js";
-import {
-  SUBMISSION_KINDS,
-  type DiscardReason,
-  type QualificationAdvice,
-  type QualificationError,
-  type QualificationStatus,
-  type SubmissionKind,
-} from "./feedback.schema.js";
+import { SUBMISSION_KINDS, type DiscardReason, type QualificationAdvice, type QualificationError, type QualificationStatus } from "./feedback.schema.js";
 
 /** Request contracts (validated) and response shapes (stable JSON) for /api/feedback and /api/admin/feedback. */
 
@@ -125,7 +118,7 @@ export interface SubmissionExpertiseDto {
 }
 
 /** The suggestions an admin can accept from the record (ADR 025); each is an ordinary edit, recorded in History. */
-export const ACCEPTABLE_SUGGESTIONS = ["type", "significance", "advice", "expertise"] as const;
+export const ACCEPTABLE_SUGGESTIONS = ["significance", "advice", "expertise"] as const;
 export const AcceptSuggestionRequest = z
   .strictObject({
     suggestion: z.enum(ACCEPTABLE_SUGGESTIONS, "Unknown suggestion."),
@@ -150,12 +143,10 @@ export interface SubmissionQualificationDto {
   lastError: QualificationError | null;
   promptVersion: string | null;
   model: string | null;
-  /** The type the AI suggests, with the kind it was suggested for. */
-  suggestedType: (VocabularyEntry & { kind: SubmissionKind }) | null;
-  typeReason: string | null;
+  /** The advice (keep, reclassify, discard): pending the client, kept apart so it can be removed on its own. */
   advice: QualificationAdvice | null;
   discardReason: DiscardReason | null;
-  /** Up to 3, in the AI's order. */
+  /** As many as the AI suggests, in its order; accepting one only adds it. */
   expertise: (SubmissionExpertiseDto & { reason: string | null })[];
   /** The AI significance score's level on the submission's scale ("Strong", "Severe"), or null. */
   significanceLevel: string | null;

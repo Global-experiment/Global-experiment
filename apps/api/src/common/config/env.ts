@@ -159,7 +159,7 @@ const envSchema = z
     AI_QUALIFICATION_MODEL: modelId.default("claude-haiku-5-5"),
     /** Optional: a field with a model of its own is asked in a request of its own. */
     AI_QUALIFICATION_MODEL_TRANSLATION: modelId.optional(),
-    AI_QUALIFICATION_MODEL_TYPE: modelId.optional(),
+    AI_QUALIFICATION_MODEL_ADVICE: modelId.optional(),
     AI_QUALIFICATION_MODEL_SIGNIFICANCE: modelId.optional(),
     AI_QUALIFICATION_MODEL_COMMENT: modelId.optional(),
     AI_QUALIFICATION_MODEL_EXPERTISE: modelId.optional(),
@@ -272,9 +272,9 @@ const envSchema = z
         /** Per-field models; a field missing here uses `model`. */
         fieldModels: {
           translation: env.AI_QUALIFICATION_MODEL_TRANSLATION,
-          type: env.AI_QUALIFICATION_MODEL_TYPE,
           significance: env.AI_QUALIFICATION_MODEL_SIGNIFICANCE,
           comment: env.AI_QUALIFICATION_MODEL_COMMENT,
+          advice: env.AI_QUALIFICATION_MODEL_ADVICE,
           expertise: env.AI_QUALIFICATION_MODEL_EXPERTISE,
         },
         dailyCap: env.AI_QUALIFICATION_DAILY_CAP,

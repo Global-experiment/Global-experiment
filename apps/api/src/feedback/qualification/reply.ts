@@ -1,24 +1,21 @@
 import { z } from "zod";
-import { DISCARD_REASONS, QUALIFICATION_ADVICE } from "../feedback.schema.js";
+import { AI_COMMENT_LIMIT, DISCARD_REASONS, QUALIFICATION_ADVICE } from "../feedback.schema.js";
 
 /**
  * The one reply format of every field (ADR 025). The provider's structured output follows it, and every reply is
  * validated again here: a reply that doesn't match is a failed attempt, and nothing of it is stored.
  */
 
-export const QUALIFICATION_FIELDS = ["translation", "type", "significance", "comment", "expertise"] as const;
+/** `advice` is a field of its own, so it can be removed on its own (pending the client). */
+export const QUALIFICATION_FIELDS = ["translation", "significance", "comment", "advice", "expertise"] as const;
 export type QualificationField = (typeof QUALIFICATION_FIELDS)[number];
 
-/** The longest reason the note keeps per suggestion (5 fields × 300 stays well under the note's 5,000). */
+/** The longest reason kept for a suggested expertise (shown next to it on the record). */
 export const REASON_LIMIT = 300;
-export const COMMENT_LIMIT = 500;
-export const EXPERTISE_SUGGESTIONS = 3;
 
 const reason = z.string().trim().min(1).max(REASON_LIMIT);
 
 export interface ReplyContext {
-  /** The type keys of the submission's kind. */
-  typeKeys: readonly [string, ...string[]];
   /** The codes of the expertise list sent ("E1", "E2"…); empty when no expertise is active. */
   expertiseCodes: readonly string[];
 }
@@ -33,18 +30,14 @@ function fieldSchemas(context: ReplyContext) {
         text: z.string().trim().min(1).max(20_000).nullable(),
       })
       .refine((value) => (value.result === "translated") === (value.text !== null), "A translation comes with its text, and only then."),
-    type: z.strictObject({ key: z.enum(context.typeKeys).nullable(), reason }),
-    significance: z.strictObject({ score: z.number().min(0).max(10).nullable(), reason }),
-    comment: z
-      .strictObject({
-        text: z.string().trim().min(1).max(COMMENT_LIMIT).nullable(),
-        advice: z.enum(QUALIFICATION_ADVICE),
-        discardReason: z.enum(DISCARD_REASONS).nullable(),
-        reason,
-      })
+    significance: z.strictObject({ score: z.number().min(0).max(10).nullable() }),
+    comment: z.strictObject({ text: z.string().trim().min(1).max(AI_COMMENT_LIMIT).nullable() }),
+    advice: z
+      .strictObject({ advice: z.enum(QUALIFICATION_ADVICE), discardReason: z.enum(DISCARD_REASONS).nullable() })
       .refine((value) => (value.advice === "discard") === (value.discardReason !== null), "A discard names its reason, and only a discard."),
+    // As many as the submission needs, in order (no cap: client, 2026-12-02).
     expertise: z
-      .strictObject({ entries: z.array(z.strictObject({ code: codes, reason })).max(EXPERTISE_SUGGESTIONS) })
+      .strictObject({ entries: z.array(z.strictObject({ code: codes, reason })) })
       .refine((value) => new Set(value.entries.map((entry) => entry.code)).size === value.entries.length, "Each expertise once."),
   };
 }

@@ -9,8 +9,8 @@ export type FakeAnswer = { reply: QualificationReply } | { text: string } | { fa
 
 /**
  * The provider of the tests and the browser tests (AI_QUALIFICATION_FIXTURE, NODE_ENV=test only): never calls
- * anyone. Unless a test scripts its next answers, it answers a valid reply built from the request: the first type
- * of the kind, a score of 6.5, a comment, "keep", and the first two expertise codes. It keeps the requests, so a
+ * anyone. Unless a test scripts its next answers, it answers a valid reply built from the request: a score of 6.5,
+ * a comment, "keep", and the first two expertise codes. It keeps the requests, so a
  * test can check what would have been sent.
  */
 export class FakeQualificationProvider implements QualificationProvider {
@@ -39,12 +39,11 @@ export class FakeQualificationProvider implements QualificationProvider {
 }
 
 export function defaultReply(request: Pick<ProviderRequest, "context">): Required<QualificationReply> {
-  const [first] = request.context.typeKeys;
   return {
     translation: { result: "already_english", text: null },
-    type: { key: first, reason: "The text describes this kind of submission." },
-    significance: { score: 6.5, reason: "Good: a concrete point that helps a main task." },
-    comment: { text: "A clear, genuine submission; worth a look by the team.", advice: "keep", discardReason: null, reason: "Sent as the right kind." },
+    significance: { score: 6.5 },
+    comment: { text: "A clear, genuine submission of the right kind; worth a look by the team." },
+    advice: { advice: "keep", discardReason: null },
     expertise: {
       entries: request.context.expertiseCodes.slice(0, 2).map((code) => ({ code, reason: "Needed to assess the point raised." })),
     },

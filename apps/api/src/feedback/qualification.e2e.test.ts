@@ -1,137 +1,42 @@
-import { and, eq, inArray } from "drizzle-orm";
-import request from "supertest";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { auditEvents } from "../audit/audit.schema.js";
-import { CLOCK } from "../common/clock/clock.js";
-import { expertiseDomains, expertiseFields, expertiseItems } from "../expertise/expertise.schema.js";
 import { signedInAdmin, signedInAs, type SignedInAdmin } from "../testing/admin-session.js";
-import { createTestApp, TEST_ORIGIN, type TestApp } from "../testing/test-app.js";
+import { qualificationApp, submit, validReply } from "../testing/qualification-app.js";
+import { createTestApp, type TestApp } from "../testing/test-app.js";
 import { submissionExpertiseSuggestions, submissionQualifications } from "./feedback.schema.js";
 import { FakeQualificationProvider, type FakeAnswer } from "./qualification/fake.provider.js";
 import { ProviderFailure, QUALIFICATION_PROVIDER } from "./qualification/provider.js";
 import { QualificationService } from "./qualification/qualification.service.js";
-import type { QualificationReply } from "./qualification/reply.js";
-import { FIXTURE_PASS_TOKEN } from "./turnstile.service.js";
 
 /**
  * The AI qualification of feedbacks and issues (ADR 025), against a fake provider only: no test calls Anthropic.
- * The clock is the test's, so retries, waits and the daily cap are checked without waiting.
+ * The clock is the test's, so retries, waits and the daily cap are checked without waiting. The advice (pending
+ * the client) has its own tests: qualification-advice.e2e.test.ts.
  */
-
-let ipCounter = 0;
-const submit = (t: TestApp, overrides: object = {}) =>
-  request(t.app.getHttpServer())
-    .post("/api/feedback/submissions")
-    .set("x-forwarded-for", `198.51.100.${++ipCounter % 250}`)
-    .set("origin", TEST_ORIGIN)
-    .send({
-      kind: "feedback",
-      message: "The Treasury filters could remember the year.",
-      types: ["enhancement"],
-      sourcePage: "/treasury?year=2026",
-      locale: "en-GB",
-      token: FIXTURE_PASS_TOKEN,
-      ...overrides,
-    });
-
-/** A clock the test moves. */
-function testClock(start = "2026-12-02T10:00:00Z") {
-  let now = new Date(start);
-  return {
-    clock: () => new Date(now),
-    advance: (ms: number) => {
-      now = new Date(now.getTime() + ms);
-    },
-    set: (iso: string) => {
-      now = new Date(iso);
-    },
-  };
-}
-
-type Qualification = { status: string; attempts: number; lastError: string | null; run: number | null; [key: string]: unknown };
-
-async function setup(env: NodeJS.ProcessEnv = {}) {
-  const fake = new FakeQualificationProvider();
-  const time = testClock();
-  const t = await createTestApp({ TRUST_PROXY_HOPS: "1", TURNSTILE_FIXTURE: "1", AI_QUALIFICATION_ENABLED: "1", ...env }, [
-    { provide: QUALIFICATION_PROVIDER, useValue: fake },
-    { provide: CLOCK, useValue: time.clock },
-  ]);
-  const owner = await signedInAdmin(t);
-  const [domain] = await t.db.insert(expertiseDomains).values({ name: "Technology", stableId: "domain.09.technology", statusKey: "active" }).returning();
-  const [field] = await t.db
-    .insert(expertiseFields)
-    .values({ name: "Interfaces", domainId: domain!.id, stableId: "field.09.01.interfaces", statusKey: "active" })
-    .returning();
-  const expertise = await t.db
-    .insert(expertiseItems)
-    .values(
-      ["Accessibility", "Front-end development", "Visual design"].map((name, index) => ({
-        name,
-        fieldId: field!.id,
-        stableId: `09.01.item_${index + 1}`,
-        statusKey: "active",
-      })),
-    )
-    .returning({ id: expertiseItems.id, name: expertiseItems.name });
-  const service = t.app.get(QualificationService);
-  const latest = async () => (await owner.get("/api/admin/feedback?pageSize=1").expect(200)).body.items[0];
-  const get = async (id: string) => (await owner.get(`/api/admin/feedback/${id}`).expect(200)).body;
-  /**
-   * Waits for the background job (in-process: it runs right after the send) to leave the submission alone. It reads
-   * the row itself, so the waiting never counts against the admin API's rate limit; then returns the record's view.
-   */
-  const settled = async (id: string, statuses = ["done", "failed", "queued"]) => {
-    for (let tries = 0; tries < 500; tries += 1) {
-      const [row] = await t.db.select().from(submissionQualifications).where(eq(submissionQualifications.submissionId, id));
-      if (row && statuses.includes(row.status) && !(row.status === "queued" && row.attempts === 0)) return (await get(id)).qualification as Qualification;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error("The qualification didn't settle.");
-  };
-  /** Sends a submission and waits until its first attempt is over. */
-  const sent = async (overrides: object = {}, answers: FakeAnswer[] = []) => {
-    fake.answer(...answers);
-    await submit(t, overrides).expect(201);
-    const item = await latest();
-    return { id: item.id as string, qualification: await settled(item.id) };
-  };
-  const feed = async (id: string) =>
-    (await owner.get(`/api/admin/history/submission/${id}`).expect(200)).body.items as {
-      action: string;
-      actor: { type: string; label: string };
-      changes: { field: string; before: unknown; after: unknown }[];
-      meta: Record<string, unknown>;
-    }[];
-  return { t, fake, time, owner, expertise, service, latest, get, settled, sent, feed };
-}
-
 describe("AI qualification", () => {
-  let s: Awaited<ReturnType<typeof setup>>;
+  let s: Awaited<ReturnType<typeof qualificationApp>>;
 
   beforeAll(async () => {
-    s = await setup();
+    s = await qualificationApp();
   });
   afterAll(async () => {
     await s.t.close();
   });
-  // Each test starts with nothing due: rows an earlier test left queued would take this test's scripted answers.
   beforeEach(async () => {
-    s.fake.reset();
-    await s.t.db
-      .update(submissionQualifications)
-      .set({ status: "failed" })
-      .where(inArray(submissionQualifications.status, ["queued", "running"]));
+    await s.reset();
   });
 
-  it("qualifies a new submission in the background and stores every suggestion", async () => {
+  it("qualifies a new submission in the background and stores the suggestions, never the AI note", async () => {
     const { id, qualification } = await s.sent();
     expect(qualification).toMatchObject({ status: "done", run: 1, attempts: 1, lastError: null, promptVersion: "v1", model: "claude-haiku-5-5" });
     const record = await s.get(id);
     expect(record).toMatchObject({
       translation: null,
       aiSignificanceScore: 6.5,
-      aiComment: "A clear, genuine submission; worth a look by the team.",
+      aiComment: "A clear, genuine submission of the right kind; worth a look by the team.",
+      // The client removed the AI note: the column stays, unused.
+      aiNote: null,
       botScore: null,
       // The admin's own fields are untouched.
       type: null,
@@ -139,18 +44,13 @@ describe("AI qualification", () => {
       significanceScore: null,
       expertise: [],
     });
-    expect(record.aiNote).toContain("Type: The text describes this kind of submission.");
-    expect(record.qualification).toMatchObject({
-      suggestedType: { key: "feature_request", label: "Feature request", kind: "feedback" },
-      advice: "keep",
-      discardReason: null,
-      // 6.5 rounds to level 7.
-      significanceLevel: "Strong",
-    });
-    expect(record.qualification.expertise.map((item: { name: string }) => item.name)).toEqual(["Accessibility", "Front-end development"]);
+    // 6.5 rounds to level 7. No type suggestion: the AI's view of the type is in its comment.
+    expect(record.qualification).toMatchObject({ significanceLevel: "Strong" });
+    expect(record.qualification).not.toHaveProperty("suggestedType");
+    expect(record.qualification.expertise.map((item: { name: string }) => item.name)).toEqual(["Accessibility", "Content design"]);
     // One request: every field shares the default model.
     expect(s.fake.requests).toHaveLength(1);
-    expect(s.fake.requests[0]).toMatchObject({ model: "claude-haiku-5-5", fields: ["translation", "type", "significance", "comment", "expertise"] });
+    expect(s.fake.requests[0]).toMatchObject({ model: "claude-haiku-5-5", fields: ["translation", "significance", "comment", "advice", "expertise"] });
   });
 
   it("records the run in History as AI qualification, never as a person", async () => {
@@ -158,7 +58,24 @@ describe("AI qualification", () => {
     const [run] = await s.feed(id);
     expect(run).toMatchObject({ action: "updated", actor: { type: "automation", label: "AI qualification" } });
     expect(run!.meta.note).toBe("Suggestions only: an admin decides. Model claude-haiku-5-5, prompts v1.");
-    expect(run!.changes.map((change) => change.field)).toEqual(["suggestedType", "aiSignificanceScore", "aiComment", "advice", "suggestedExpertise", "aiNote"]);
+    expect(run!.changes.map((change) => change.field)).toEqual(["aiSignificanceScore", "aiComment", "advice", "suggestedExpertise"]);
+  });
+
+  it("gives the comment the kind's types, for its opinion on the type", async () => {
+    await s.sent({ kind: "issue", types: ["functional_bug"] });
+    const [sent] = s.fake.requests;
+    expect(sent!.system).toContain("## Issue types (key: label — description)\n- functional_bug: Functional bug");
+    expect(sent!.system).toContain("which type from the list below fits it best");
+    expect(sent!.system).not.toContain("- feature_request: Feature request");
+  });
+
+  it("suggests as many expertise as the AI finds, in its order", async () => {
+    const entries = ["E5", "E1", "E3", "E2"].map((code) => ({ code, reason: `Needed (${code}).` }));
+    const { id } = await s.sent({}, [{ reply: { ...validReply(), expertise: { entries } } }]);
+    const suggested = (await s.get(id)).qualification.expertise as { name: string; reason: string }[];
+    // E1… follow the names' order: Accessibility, Content design, Front-end development, Localisation, Visual design.
+    expect(suggested.map((item) => item.name)).toEqual(["Visual design", "Accessibility", "Front-end development", "Content design"]);
+    expect(suggested[0]!.reason).toBe("Needed (E5).");
   });
 
   it("never makes the visitor wait for the model", async () => {
@@ -181,26 +98,21 @@ describe("AI qualification", () => {
       sourcePage: "/treasury?year=2026&ref=newsletter",
       locale: "de-CH",
     });
-    const [sentRequest] = s.fake.requests;
-    expect(sentRequest!.user).toContain("Write to [email removed] or call [phone removed]. Seen on 2026-12-02.");
-    expect(sentRequest!.user).not.toMatch(/jane|example\.org|123 45 67|newsletter|year=/);
-    expect(sentRequest!.user).toContain("Sent as: Issue\nVisitor's picks: Functional bug\nSource page: /treasury\nLocale: de-CH");
-    // The stored text is the visitor's, unchanged.
-    const record = await s.get(id);
-    expect(record.body).toContain("jane.doe@example.org");
-    expect(record.aiNote).toContain("Contact details were removed from the text before it was sent.");
-    // The types offered are the issue's, the expertise is coded (no ids leave).
-    expect(sentRequest!.system).toContain("## Issue types (key: label — description)\n- functional_bug: Functional bug");
-    expect(sentRequest!.system).not.toContain("- feature_request: Feature request");
-    expect(sentRequest!.system).toContain("- E1: Technology › Interfaces › Accessibility");
-    expect(sentRequest!.system).not.toContain(s.expertise[0]!.id);
+    const [sent] = s.fake.requests;
+    expect(sent!.user).toContain("Write to [email removed] or call [phone removed]. Seen on 2026-12-02.");
+    expect(sent!.user).not.toMatch(/jane|example\.org|123 45 67|newsletter|year=/);
+    expect(sent!.user).toContain("Sent as: Issue\nVisitor's picks: Functional bug\nSource page: /treasury\nLocale: de-CH");
+    // The stored text is the visitor's, unchanged; the expertise is sent coded (no ids leave).
+    expect((await s.get(id)).body).toContain("jane.doe@example.org");
+    expect(sent!.system).toContain("- E1: Technology › Interfaces › Accessibility");
+    expect(sent!.system).not.toContain(s.expertise[0]!.id);
   });
 
   it("refuses an invalid reply, stores nothing of it, and tries again after 1 minute", async () => {
     const { id, qualification } = await s.sent({}, [{ text: "not JSON at all" }]);
     expect(qualification).toMatchObject({ status: "queued", attempts: 1, lastError: "invalid_reply" });
     const record = await s.get(id);
-    expect([record.aiComment, record.aiSignificanceScore, record.qualification.suggestedType]).toEqual([null, null, null]);
+    expect([record.aiComment, record.aiSignificanceScore, record.qualification.expertise]).toEqual([null, null, []]);
     // Not due yet.
     await s.service.drain();
     expect((await s.get(id)).qualification.attempts).toBe(1);
@@ -209,14 +121,14 @@ describe("AI qualification", () => {
     expect((await s.get(id)).qualification).toMatchObject({ status: "done", attempts: 2, lastError: null });
   });
 
-  it("refuses a reply outside the limits: a score over 10, a comment over 500, a type of the other kind", async () => {
-    for (const reply of [
-      { significance: { score: 10.5, reason: "Too high." } },
-      { comment: { text: "x".repeat(501), advice: "keep", discardReason: null, reason: "Too long." } },
-      { type: { key: "crash", reason: "An issue type on a feedback." } },
+  it("refuses a reply outside the limits: a score over 10, a comment over 500 characters, an expertise not sent", async () => {
+    for (const change of [
+      { significance: { score: 10.5 } },
+      { comment: { text: "x".repeat(501) } },
+      { expertise: { entries: [{ code: "E99", reason: "Not in the list." }] } },
     ]) {
-      s.fake.reset();
-      const { qualification } = await s.sent({}, [{ text: JSON.stringify({ ...defaultLike(), ...reply }) }]);
+      await s.reset();
+      const { qualification } = await s.sent({}, [{ text: JSON.stringify({ ...validReply(), ...change }) }]);
       expect(qualification).toMatchObject({ status: "queued", lastError: "invalid_reply" });
     }
   });
@@ -248,7 +160,7 @@ describe("AI qualification", () => {
     await s.service.drain();
     expect((await s.get(id)).qualification).toMatchObject({ status: "queued", attempts: 1, lastError: "interrupted" });
     // The old worker's reply comes after all: the row moved on, so nothing is stored.
-    release({ reply: defaultLike() });
+    release({ reply: validReply() });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect((await s.get(id)).qualification).toMatchObject({ status: "queued", attempts: 1 });
     expect((await s.get(id)).aiComment).toBeNull();
@@ -258,15 +170,8 @@ describe("AI qualification", () => {
   });
 
   describe("accepting suggestions", () => {
-    let id: string;
-
-    beforeAll(async () => {
-      ({ id } = await s.sent());
-    });
-
-    it("accepts the type, the score and an expertise, each as the admin's own edit in History", async () => {
-      const typed = (await s.owner.post(`/api/admin/feedback/${id}/qualification/accept`, { suggestion: "type" }).expect(200)).body;
-      expect(typed.type).toEqual({ key: "feature_request", label: "Feature request" });
+    it("accepts the score and an expertise, each as the admin's own edit in History", async () => {
+      const { id } = await s.sent();
       const scored = (await s.owner.post(`/api/admin/feedback/${id}/qualification/accept`, { suggestion: "significance" }).expect(200)).body;
       expect(scored.significanceScore).toBe(6.5);
       const [suggested] = scored.qualification.expertise;
@@ -278,36 +183,34 @@ describe("AI qualification", () => {
       expect(events.map((event) => [event.changes.map((change) => change.field), event.meta.note])).toEqual([
         [["expertise"], "Accepted an expertise suggested by the AI qualification."],
         [["significanceScore"], "Accepted the AI significance score."],
-        [["type"], "Accepted the AI qualification's suggested type."],
       ]);
     });
 
-    it("refuses what isn't suggested, already linked, or a 'keep' advice", async () => {
-      const record = await s.get(id);
+    it("only adds expertise: the admin's own stay as they are, in their order", async () => {
+      const { id } = await s.sent();
+      const own = [s.expertise[4]!.id, s.expertise[2]!.id];
+      await s.owner.patch(`/api/admin/feedback/${id}`, { expertiseIds: own }).expect(200);
+      const suggested = (await s.get(id)).qualification.expertise as { id: string }[];
+      const after = (
+        await s.owner.post(`/api/admin/feedback/${id}/qualification/accept`, { suggestion: "expertise", expertiseId: suggested[1]!.id }).expect(200)
+      ).body;
+      expect(after.expertise.map((item: { id: string }) => item.id)).toEqual([...own, suggested[1]!.id]);
+      // An expertise the admin already has isn't added twice.
+      await s.owner.patch(`/api/admin/feedback/${id}`, { expertiseIds: [...own, suggested[0]!.id] }).expect(200);
+      await s.owner.post(`/api/admin/feedback/${id}/qualification/accept`, { suggestion: "expertise", expertiseId: suggested[0]!.id }).expect(400);
+    });
+
+    it("refuses a type, what isn't suggested, and an unknown suggestion", async () => {
+      const { id } = await s.sent();
       const accept = (body: object) => s.owner.post(`/api/admin/feedback/${id}/qualification/accept`, body);
-      await accept({ suggestion: "expertise", expertiseId: record.qualification.expertise[0].id }).expect(400);
-      await accept({ suggestion: "expertise", expertiseId: s.expertise[2]!.id }).expect(400);
-      await accept({ suggestion: "advice" }).expect(400);
-      await accept({ suggestion: "type", expertiseId: s.expertise[0]!.id }).expect(400);
+      await accept({ suggestion: "type" }).expect(400);
+      await accept({ suggestion: "expertise", expertiseId: s.expertise[1]!.id }).expect(400);
+      await accept({ suggestion: "significance", expertiseId: s.expertise[0]!.id }).expect(400);
       await accept({ suggestion: "everything" }).expect(400);
     });
 
-    it("applies the advice: a discard sets Discarded, a reclassification changes the kind", async () => {
-      const discard = { comment: { text: null, advice: "discard", discardReason: "spam", reason: "Advertising." } } as const;
-      const spam = await s.sent({ message: "Buy cheap watches at www.example.com" }, [{ reply: { ...defaultLike(), ...discard } }]);
-      expect((await s.get(spam.id)).qualification).toMatchObject({ advice: "discard", discardReason: "spam" });
-      const discarded = (await s.owner.post(`/api/admin/feedback/${spam.id}/qualification/accept`, { suggestion: "advice" }).expect(200)).body;
-      expect(discarded.status).toEqual({ key: "discarded", label: "Discarded" });
-
-      const toIssue = { comment: { text: "Reports a fault.", advice: "issue", discardReason: null, reason: "Describes a fault." } } as const;
-      const fault = await s.sent({ message: "The donate button does nothing." }, [{ reply: { ...defaultLike(), ...toIssue } }]);
-      const moved = (await s.owner.post(`/api/admin/feedback/${fault.id}/qualification/accept`, { suggestion: "advice" }).expect(200)).body;
-      expect(moved.kind).toBe("issue");
-      // The suggested feedback type no longer fits the new kind.
-      await s.owner.post(`/api/admin/feedback/${fault.id}/qualification/accept`, { suggestion: "type" }).expect(400);
-    });
-
     it("needs feedback.update to accept", async () => {
+      const { id } = await s.sent();
       const reader = await signedInAs(s.t, "communication");
       await reader.post(`/api/admin/feedback/${id}/qualification/accept`, { suggestion: "significance" }).expect(403);
     });
@@ -324,8 +227,7 @@ describe("AI qualification", () => {
       const moderator: SignedInAdmin = await signedInAs(s.t, "moderation");
       const queued = (await moderator.post(`/api/admin/feedback/${id}/qualification/run`).expect(200)).body;
       expect(queued.qualification).toMatchObject({ run: 2, attempts: 0 });
-      const done = await s.settled(id);
-      expect(done).toMatchObject({ status: "done", run: 2, attempts: 1 });
+      expect(await s.settled(id)).toMatchObject({ status: "done", run: 2, attempts: 1 });
       const kept = await s.t.db.select().from(submissionExpertiseSuggestions).where(eq(submissionExpertiseSuggestions.submissionId, id));
       expect(kept.map((row) => row.run).sort()).toEqual([1, 1, 2, 2]);
     });
@@ -339,7 +241,7 @@ describe("AI qualification", () => {
 
 describe("AI qualification limits", () => {
   it("stops at the daily cap and carries on the next day", async () => {
-    const s = await setup({ AI_QUALIFICATION_DAILY_CAP: "2" });
+    const s = await qualificationApp({ AI_QUALIFICATION_DAILY_CAP: "2" });
     try {
       const first = await s.sent();
       const second = await s.sent();
@@ -358,14 +260,14 @@ describe("AI qualification limits", () => {
   });
 
   it("asks a field with a model of its own in a request of its own", async () => {
-    const s = await setup({ AI_QUALIFICATION_MODEL_TRANSLATION: "claude-sonnet-5-5" });
+    const s = await qualificationApp({ AI_QUALIFICATION_MODEL_TRANSLATION: "claude-sonnet-5-5" });
     try {
       const { qualification } = await s.sent();
       expect(s.fake.requests.map((sent) => [sent.model, sent.fields])).toEqual([
         ["claude-sonnet-5-5", ["translation"]],
-        ["claude-haiku-5-5", ["type", "significance", "comment", "expertise"]],
+        ["claude-haiku-5-5", ["significance", "comment", "advice", "expertise"]],
       ]);
-      expect(qualification.model).toBe("translation: claude-sonnet-5-5; type, significance, comment, expertise: claude-haiku-5-5");
+      expect(qualification.model).toBe("translation: claude-sonnet-5-5; significance, comment, advice, expertise: claude-haiku-5-5");
     } finally {
       await s.t.close();
     }
@@ -388,7 +290,7 @@ describe("AI qualification turned off (the default)", () => {
   it("queues nothing, sends nothing, and says so on the record", async () => {
     await submit(t).expect(201);
     const [item] = (await owner.get("/api/admin/feedback?pageSize=1").expect(200)).body.items;
-    expect(item.qualification).toMatchObject({ status: "off", run: null, suggestedType: null, expertise: [] });
+    expect(item.qualification).toMatchObject({ status: "off", run: null, advice: null, expertise: [] });
     expect(await t.db.select().from(submissionQualifications)).toEqual([]);
     expect((await t.app.get(QualificationService).drain()).processed).toBe(0);
     expect(fake.requests).toEqual([]);
@@ -401,14 +303,3 @@ describe("AI qualification turned off (the default)", () => {
     expect(runs).toEqual([]);
   });
 });
-
-/** A valid reply for a feedback, for tests that replace one field of it. */
-function defaultLike(): Required<QualificationReply> {
-  return {
-    translation: { result: "already_english", text: null },
-    type: { key: "feature_request", reason: "Asks for something new." },
-    significance: { score: 5, reason: "Moderate." },
-    comment: { text: "Fine.", advice: "keep", discardReason: null, reason: "Genuine." },
-    expertise: { entries: [] },
-  };
-}

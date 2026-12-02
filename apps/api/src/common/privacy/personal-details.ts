@@ -1,6 +1,7 @@
 /**
- * What may leave for the AI provider (ADR 025): the submission text without email addresses or phone numbers,
- * and the source page's path without its query string. The stored submission is never changed.
+ * Removing personal details from a text before it leaves the platform: email addresses and phone numbers, and a
+ * page's query string. Shared, so other forms can use it later; today only the AI qualification does (ADR 025),
+ * on the copy it sends. Whatever is stored keeps the visitor's own text.
  */
 
 const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;

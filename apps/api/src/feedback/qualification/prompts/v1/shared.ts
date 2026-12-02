@@ -11,5 +11,5 @@ How to answer:
 - Some details were removed before you see the text: "[email removed]" and "[phone removed]" stand for contact details. Don't guess them.
 - Write every text you return in plain, short English, whatever the submission's language. Don't quote long parts of the submission.
 - "Unavailable" is always null: use it when the text gives too little to go on. Never invent facts, numbers of people affected, or details the text doesn't give.
-- Spam (advertising, links or text unrelated to the website), empty text (nothing but punctuation, a placeholder or a test word) and abusive text get low scores, no type, no expertise, and the advice to discard.
+- Spam (advertising, links or text unrelated to the website), empty text (nothing but punctuation, a placeholder or a test word) and abusive text get low scores and no expertise, and the comment says so; where advice is asked, it is to discard.
 - Reply with the JSON object the format describes, and nothing else. Every reason is one or two sentences, at most 300 characters.`;

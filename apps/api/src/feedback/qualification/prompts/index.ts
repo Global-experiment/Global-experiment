@@ -1,12 +1,12 @@
 import type { SubmissionKind } from "../../feedback.schema.js";
 import { LEVELS, SCALE_NAMES } from "../levels.js";
 import type { QualificationField } from "../reply.js";
+import { ADVICE } from "./v1/advice.js";
 import { COMMENT } from "./v1/comment.js";
 import { EXPERTISE } from "./v1/expertise.js";
 import { SHARED_RULES } from "./v1/shared.js";
 import { SIGNIFICANCE } from "./v1/significance.js";
 import { TRANSLATION } from "./v1/translation.js";
-import { TYPE } from "./v1/type.js";
 
 /**
  * The prompts of the AI qualification (ADR 025). A change of wording, of the levels (levels.ts) or of the examples
@@ -16,9 +16,9 @@ export const PROMPT_VERSION = "v1";
 
 const SECTIONS: Record<QualificationField, string> = {
   translation: TRANSLATION,
-  type: TYPE,
   significance: SIGNIFICANCE,
   comment: COMMENT,
+  advice: ADVICE,
   expertise: EXPERTISE,
 };
 
@@ -40,7 +40,8 @@ export interface PromptInput {
 export function buildPrompt(input: PromptInput): { system: string; user: string } {
   const kindName = input.kind === "issue" ? "Issue" : "Feedback";
   const parts = [SHARED_RULES, ...input.fields.map((field) => SECTIONS[field])];
-  if (input.fields.includes("type")) {
+  // The comment gives the AI's opinion on the type: it reads the kind's list.
+  if (input.fields.includes("comment")) {
     parts.push(
       `## ${kindName} types (key: label — description)\n${input.types.map((type) => `- ${type.key}: ${type.label} — ${type.description}`).join("\n")}`,
     );

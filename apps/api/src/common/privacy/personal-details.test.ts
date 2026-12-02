@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sourcePath, stripPersonalDetails } from "./privacy.js";
+import { sourcePath, stripPersonalDetails } from "./personal-details.js";
 
 describe("stripPersonalDetails", () => {
   it("removes email addresses and phone numbers", () => {

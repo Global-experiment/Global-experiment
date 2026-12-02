@@ -235,7 +235,7 @@ export class FeedbackRepository {
       decisionComment: row.decisionComment,
       updatedAt: row.updatedAt.toISOString(),
       archivedAt: iso(row.archivedAt),
-      qualification: this.qualification(row, qualificationOf.get(row.id), suggestedExpertise.get(row.id) ?? [], options.types),
+      qualification: this.qualification(row, qualificationOf.get(row.id), suggestedExpertise.get(row.id) ?? []),
     }));
   }
 
@@ -244,12 +244,10 @@ export class FeedbackRepository {
     submission: Row,
     row: typeof submissionQualifications.$inferSelect | undefined,
     expertise: SubmissionQualificationDto["expertise"],
-    types: SubmissionTypeEntry[],
   ): SubmissionQualificationDto {
     const enabled = this.config.aiQualification.enabled;
     const stored = row?.status as QualificationStatus | undefined;
     const status = !enabled ? (stored === "done" ? "done" : "off") : (stored ?? "not_run");
-    const type = row?.suggestedTypeKey ? types.find((entry) => entry.key === row.suggestedTypeKey) : undefined;
     return {
       status,
       run: row?.run ?? null,
@@ -258,8 +256,6 @@ export class FeedbackRepository {
       lastError: (row?.lastError as QualificationError | null) ?? null,
       promptVersion: row?.promptVersion ?? null,
       model: row?.model ?? null,
-      suggestedType: type ? { key: type.key, label: type.label, kind: type.kind } : null,
-      typeReason: row?.typeReason ?? null,
       advice: (row?.advice as QualificationAdvice | null) ?? null,
       discardReason: (row?.discardReason as DiscardReason | null) ?? null,
       expertise,

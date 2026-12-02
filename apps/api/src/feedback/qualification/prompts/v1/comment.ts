@@ -1,17 +1,18 @@
-/** Prompt v1 — AI comment and advice (Notion "AI comment": a suggested assessment, and whether to requalify). */
+import { AI_COMMENT_LIMIT } from "../../../feedback.schema.js";
+
+/**
+ * Prompt v1 — AI comment (Notion "AI comment": a suggested assessment). It also carries the AI's opinion on the
+ * submission's kind and type: the client wants no separate type suggestion (2026-12-02).
+ */
 export const COMMENT = `## comment
 
 Write a short proposed review comment explaining the assessment and its evidence. Clearly identify uncertainty, do not claim independent verification, and avoid unnecessary personal information. This is an AI suggestion distinct from an admin's decision comment and any public comment; it requires review before any publication.
 
-Then advise what to do with the submission as a whole:
-- "keep": it is a genuine submission of the kind it was sent as;
-- "feedback": it was sent as an issue but is a suggestion or opinion;
-- "issue": it was sent as feedback but reports something broken;
-- "discard": it is spam, empty, abusive, or otherwise not usable; name why in "discardReason": "spam", "empty", "abusive" or "other".
+In the comment, also say whether the submission is the kind it was sent as (a feedback or an issue), and which type from the list below fits it best, in plain words (for example "Looks like a functional bug rather than a visual one."). Name at most one type.
 
-Return "comment": {"text": <at most 500 characters, or null>, "advice": <keep, feedback, issue or discard>, "discardReason": <only with discard, else null>, "reason": <why this advice>}.
+Return "comment": {"text": <at most ${AI_COMMENT_LIMIT} characters, or null when there is nothing to say>}.
 
 Examples:
-- Feedback, "The donate button does nothing when I press it." → {"text": "Reports a broken donate button. Not reproduced: worth checking on the reported page first.", "advice": "issue", "discardReason": null, "reason": "Describes a fault, not a suggestion."}
-- Issue, "Visit my shop for the best prices!!! www.example.com" → {"text": null, "advice": "discard", "discardReason": "spam", "reason": "Advertising unrelated to the website."}
-- Feedback, "test" → {"text": null, "advice": "discard", "discardReason": "empty", "reason": "A test word with no content."}`;
+- Issue, "The language menu does not open when I click it." → {"text": "A control that doesn't respond: an issue, best typed as a functional bug. Not reproduced; worth checking on the reported page."}
+- Feedback, "The donate button does nothing when I press it." → {"text": "Reports a broken button, so it reads as an issue (functional bug) rather than a feedback. Not reproduced."}
+- Feedback, "Buy cheap watches at www.example.com" → {"text": "Advertising unrelated to the website: no type fits."}`;

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { AI_COMMENT_LIMIT } from "../feedback.schema.js";
 import { FEEDBACK_SIGNIFICANCE, ISSUE_SEVERITY, levelName } from "./levels.js";
 import { buildPrompt, PROMPT_VERSION } from "./prompts/index.js";
+import { ADVICE } from "./prompts/v1/advice.js";
 import { COMMENT } from "./prompts/v1/comment.js";
 import { EXPERTISE } from "./prompts/v1/expertise.js";
 import { SIGNIFICANCE } from "./prompts/v1/significance.js";
 import { TRANSLATION } from "./prompts/v1/translation.js";
-import { TYPE } from "./prompts/v1/type.js";
 import { QUALIFICATION_FIELDS } from "./reply.js";
 
 describe("the levels", () => {
@@ -31,9 +32,9 @@ describe("the levels", () => {
 describe("the prompts (v1)", () => {
   it.each([
     ["translation", TRANSLATION],
-    ["type", TYPE],
     ["significance", SIGNIFICANCE],
     ["comment", COMMENT],
+    ["advice", ADVICE],
     ["expertise", EXPERTISE],
   ])("%s has 2 to 3 examples, one of them spam or empty text", (_field, section) => {
     const examples = section
@@ -58,7 +59,11 @@ describe("the prompts (v1)", () => {
     });
     expect(prompt.system).toContain("## Scale: issue severity (0–10)\n- 0 Negligible:");
     expect(prompt.system).toContain("- 8 Severe:");
+    // No type suggestion: the comment gives the AI's view of the type, from the kind's list, within the one limit.
+    expect(prompt.system).not.toContain("## type");
     expect(prompt.system).toContain("- crash: Crash — The page stops");
+    expect(prompt.system).toContain(`"text": <at most ${AI_COMMENT_LIMIT} characters`);
+    expect(prompt.system).toContain("as many as the submission needs");
     expect(prompt.system).toContain("- E1: Technology › Interfaces › Accessibility");
     // The text can't close its tag.
     expect(prompt.user).toBe(
@@ -76,7 +81,7 @@ describe("the prompts (v1)", () => {
       locale: "fr",
     });
     expect(translationOnly.system).toContain("## translation");
-    expect(translationOnly.system).not.toMatch(/## (type|significance|comment|expertise)\b|## Scale|## Expertise list/);
+    expect(translationOnly.system).not.toMatch(/## (significance|comment|advice|expertise)\b|## Scale|## Expertise list|types \(key/);
     expect(PROMPT_VERSION).toBe("v1");
   });
 });

@@ -18,7 +18,7 @@ import { FeedbackRepository } from "../feedback.repository.js";
 import { submissionExpertiseSuggestions, submissionQualifications, submissions, type QualificationAdvice } from "../feedback.schema.js";
 import { FeedbackService } from "../feedback.service.js";
 import { buildPrompt, PROMPT_VERSION } from "./prompts/index.js";
-import { sourcePath, stripPersonalDetails } from "./privacy.js";
+import { sourcePath, stripPersonalDetails } from "../../common/privacy/personal-details.js";
 import { ProviderFailure, QUALIFICATION_PROVIDER, type QualificationProvider } from "./provider.js";
 import { QUALIFICATION_QUEUE, QualificationQueue } from "./qualification.queue.js";
 import { oneDecimal, parseReply, QUALIFICATION_FIELDS, replySchema, type QualificationField, type QualificationReply, type ReplyContext } from "./reply.js";
@@ -32,7 +32,6 @@ const STALE_RUNNING_MS = 10 * 60_000;
 const ROWS_PER_JOB = 25;
 /** The wait before attempt n+1: 1 minute, then 5, then 25… */
 const backoffMs = (attempts: number) => 60_000 * 5 ** Math.max(0, attempts - 1);
-const NOTE_LIMIT = 5000;
 
 const ADVICE_LABELS: Record<QualificationAdvice, string> = {
   keep: "Keep as is",
@@ -46,20 +45,16 @@ interface RunView {
   translation: string | null;
   aiSignificanceScore: number | null;
   aiComment: string | null;
-  aiNote: string | null;
-  suggestedType: { key: string; label: string } | null;
   advice: { key: string; label: string } | null;
   suggestedExpertise: { id: string; label: string }[];
 }
 
 const RUN_FIELDS: readonly FieldSpec<RunView>[] = [
   { field: "translation", label: "Translation", kind: "text", get: (view) => view.translation },
-  { field: "suggestedType", label: "Suggested type", kind: "select", get: (view) => view.suggestedType },
   { field: "aiSignificanceScore", label: "AI significance score", kind: "number", get: (view) => view.aiSignificanceScore },
   { field: "aiComment", label: "AI comment", kind: "text", get: (view) => view.aiComment },
   { field: "advice", label: "AI advice", kind: "select", get: (view) => view.advice },
   { field: "suggestedExpertise", label: "Suggested expertise", kind: "relation", ordered: true, get: (view) => view.suggestedExpertise as FieldValue },
-  { field: "aiNote", label: "AI note", kind: "text", get: (view) => view.aiNote },
 ];
 
 const adviceValue = (advice: QualificationAdvice | null, discardReason: string | null) =>
@@ -71,8 +66,6 @@ function viewOf(submission: SubmissionDto): RunView {
     translation: submission.translation,
     aiSignificanceScore: submission.aiSignificanceScore,
     aiComment: submission.aiComment,
-    aiNote: submission.aiNote,
-    suggestedType: q.suggestedType ? { key: q.suggestedType.key, label: q.suggestedType.label } : null,
     advice: adviceValue(q.advice, q.discardReason),
     suggestedExpertise: q.expertise.map((item) => ({ id: item.id, label: item.name })),
   };
@@ -164,12 +157,7 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
     };
     let patch: UpdateSubmissionRequest;
     let note: string;
-    if (request.suggestion === "type") {
-      if (!q.suggestedType) refuse("There is no suggested type.");
-      if (q.suggestedType!.kind !== submission.kind) refuse("The suggested type is for the other kind.");
-      patch = { typeKey: q.suggestedType!.key };
-      note = "Accepted the AI qualification's suggested type.";
-    } else if (request.suggestion === "significance") {
+    if (request.suggestion === "significance") {
       if (submission.aiSignificanceScore === null) refuse("There is no AI significance score.");
       patch = { significanceScore: submission.aiSignificanceScore! };
       note = "Accepted the AI significance score.";
@@ -180,6 +168,7 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
       else return refuse("There is no advice to apply.");
       note = "Applied the AI qualification's advice.";
     } else {
+      // Only ever adds: the expertise an admin set stays as it is, in its order.
       const suggested = q.expertise.find((item) => item.id === request.expertiseId);
       if (!suggested) refuse("This expertise isn't suggested.");
       const current = submission.expertise.map((item) => item.id);
@@ -259,13 +248,11 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
   /** One request per model (fields share a request unless a field has a model of its own). */
   private async ask(submission: SubmissionDto): Promise<{ reply: QualificationReply; models: Map<string, QualificationField[]> }> {
     const { types: allTypes } = await this.repository.options();
+    // The kind's types, for the comment's opinion on the type (there is no type suggestion of its own).
     const types = allTypes.filter((type) => type.kind === submission.kind);
     const expertise = await this.expertiseList();
     const fields = QUALIFICATION_FIELDS.filter((field) => field !== "expertise" || expertise.length > 0);
-    const context: ReplyContext = {
-      typeKeys: types.map((type) => type.key) as [string, ...string[]],
-      expertiseCodes: expertise.map((entry) => entry.code),
-    };
+    const context: ReplyContext = { expertiseCodes: expertise.map((entry) => entry.code) };
     const models = new Map<string, QualificationField[]>();
     for (const field of fields) {
       const model = this.settings.fieldModels[field] ?? this.settings.model;
@@ -319,7 +306,7 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
     const model = models.size === 1 ? [...models.keys()][0]! : [...models].map(([name, fields]) => `${fields.join(", ")}: ${name}`).join("; ");
     const translation = reply.translation?.result === "translated" ? reply.translation.text : null;
     const score = reply.significance?.score ?? null;
-    const comment = reply.comment;
+    const advice = reply.advice;
     const expertise = reply.expertise?.entries ?? [];
     await this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -333,8 +320,8 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
         .set({
           translation,
           aiSignificanceScore: score === null ? null : oneDecimal(score),
-          aiComment: comment?.text ?? null,
-          aiNote: this.note(reply, before),
+          aiComment: reply.comment?.text ?? null,
+          // ai_note stays unused: the client removed the AI note (ADR 025).
         })
         .where(eq(submissions.id, before.id));
       await tx
@@ -346,11 +333,8 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
           lastError: null,
           promptVersion: PROMPT_VERSION,
           model,
-          suggestedTypeKey: reply.type?.key ?? null,
-          suggestedTypeKind: reply.type?.key ? before.kind : null,
-          typeReason: reply.type?.key ? reply.type.reason : null,
-          advice: comment?.advice ?? null,
-          discardReason: comment?.discardReason ?? null,
+          advice: advice?.advice ?? null,
+          discardReason: advice?.discardReason ?? null,
           updatedAt: now,
         })
         .where(eq(submissionQualifications.submissionId, before.id));
@@ -380,20 +364,6 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
         },
       });
     });
-  }
-
-  /** The reasons behind each suggestion, in English (at most 5,000 characters). */
-  private note(reply: QualificationReply, submission: SubmissionDto): string | null {
-    const lines: string[] = [];
-    if (reply.type) lines.push(`Type: ${reply.type.reason}`);
-    if (reply.significance) lines.push(`Significance: ${reply.significance.reason}`);
-    if (reply.comment) lines.push(`Advice: ${reply.comment.reason}`);
-    const entries = reply.expertise?.entries ?? [];
-    if (entries.length > 0) lines.push(`Expertise: ${entries.map((entry) => entry.reason).join(" ")}`);
-    if (reply.translation?.result === "unavailable") lines.push("Translation: the language couldn't be understood.");
-    if (submission.body !== stripPersonalDetails(submission.body)) lines.push("Contact details were removed from the text before it was sent.");
-    const note = lines.join("\n").slice(0, NOTE_LIMIT);
-    return note || null;
   }
 
   /** Only while the row is still running: a worker cut off and replaced doesn't overwrite what came after. */

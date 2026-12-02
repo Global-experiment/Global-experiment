@@ -1,6 +1,6 @@
 {
-  "id": "efc30a70-51e3-4eb6-9a24-475c586e13e3",
-  "prevId": "5ab7e106-47a2-4847-9a7a-d90327388f35",
+  "id": "887ee306-961a-47ae-a168-0d1a467c9528",
+  "prevId": "4a54060f-8659-4a6c-8c77-41039d29913b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2842,9 +2842,9 @@
           "name": "submission_expertise_suggestions_run_positive",
           "value": "\"submission_expertise_suggestions\".\"run\" > 0"
         },
-        "submission_expertise_suggestions_position_range": {
-          "name": "submission_expertise_suggestions_position_range",
-          "value": "\"submission_expertise_suggestions\".\"position\" between 1 and 3"
+        "submission_expertise_suggestions_position_positive": {
+          "name": "submission_expertise_suggestions_position_positive",
+          "value": "\"submission_expertise_suggestions\".\"position\" > 0"
         },
         "submission_expertise_suggestions_reason_length": {
           "name": "submission_expertise_suggestions_reason_length",
@@ -2922,24 +2922,6 @@
         },
         "model": {
           "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "suggested_type_key": {
-          "name": "suggested_type_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "suggested_type_kind": {
-          "name": "suggested_type_kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "type_reason": {
-          "name": "type_reason",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -3022,21 +3004,6 @@
           ],
           "onUpdate": "no action",
           "onDelete": "restrict"
-        },
-        "submission_qualifications_suggested_type_fk": {
-          "name": "submission_qualifications_suggested_type_fk",
-          "tableFrom": "submission_qualifications",
-          "columnsFrom": [
-            "suggested_type_key",
-            "suggested_type_kind"
-          ],
-          "tableTo": "submission_types",
-          "columnsTo": [
-            "key",
-            "kind"
-          ],
-          "onUpdate": "cascade",
-          "onDelete": "restrict"
         }
       },
       "compositePrimaryKeys": {},
@@ -3066,14 +3033,6 @@
         "submission_qualifications_model_length": {
           "name": "submission_qualifications_model_length",
           "value": "\"submission_qualifications\".\"model\" is null or length(\"submission_qualifications\".\"model\") between 1 and 300"
-        },
-        "submission_qualifications_type_pair": {
-          "name": "submission_qualifications_type_pair",
-          "value": "(\"submission_qualifications\".\"suggested_type_key\" is null) = (\"submission_qualifications\".\"suggested_type_kind\" is null)"
-        },
-        "submission_qualifications_type_reason_length": {
-          "name": "submission_qualifications_type_reason_length",
-          "value": "\"submission_qualifications\".\"type_reason\" is null or length(\"submission_qualifications\".\"type_reason\") <= 300"
         },
         "submission_qualifications_advice_known": {
           "name": "submission_qualifications_advice_known",
