@@ -693,10 +693,32 @@ Indexes: `submitted_at` (newest first, the list's default), `kind`,
 - `submission_expertise(submission_id, expertise_id, position)`: where an
   admin routes the submission, up to 10, in the admin's order.
 
+### 6.3 AI qualification (ADR 025, migrations 0021–0022)
+
+- `submission_qualifications(submission_id, status, run, attempts,
+  next_attempt_at, queued_at, started_at, finished_at, last_error,
+  prompt_version, model, advice, discard_reason)`: one row per submission
+  queued while the setting is on. Status `queued`, `running`, `done` or
+  `failed`; `run` grows with each re-run; `last_error` is a code.
+  `advice` is the read-only routing suggestion: `keep`, `feedback` (move
+  to feedback), `issue` (move to issue) or `discard`, a discard names its
+  reason; nothing applies it. No suggested type: the AI's view
+  of the type is in its comment.
+- `submission_expertise_suggestions(submission_id, run, position,
+  expertise_id, reason)`: as many per run as the AI suggests, in its order;
+  a new run adds rows, earlier runs stay.
+- The translation, AI significance score and AI comment stay on
+  `submissions` (§6.1); the comment's length is one constant
+  (`AI_COMMENT_LIMIT`, 3,000; migration 0021 sets the check rule). `ai_note` stays unused (the client
+  removed it) and `bot_score` stays empty: the bot check is Turnstile's
+  (ADR 023), not the AI's.
+
 History: the record type `submission` ("#484 · Feedback"), with views and
 comments; its creation is written by "Public form", every admin change by
-the admin. `feedback.read` reads, `feedback.update` qualifies, archives and
-restores; `feedback.publish` is unused while nothing is public (Q31).
+the admin, each AI run by "AI qualification". `feedback.read` reads,
+`feedback.update` qualifies, archives, restores and accepts the AI's
+suggestions, `feedback.qualify` runs the AI qualification again;
+`feedback.publish` is unused while nothing is public (Q31).
 
 ```mermaid
 erDiagram
@@ -967,6 +989,8 @@ files; data steps and triggers are added to the generated file by hand.
 | **0018** | `invited_account_deactivation` | Accounts (built, OPS-158) | `admin_users_password_when_active` requires a password only while active (it allowed a missing one only while invited), so an invited account can be deactivated. No table change |
 | **0019** | `feedback_intake` | Feedbacks and issues (built, part 1) | `submission_statuses`, `submission_types`, `submissions`, `submission_type_links`, `submission_expertise` (§6). Generated |
 | **0020** | `feedback_lookups` | Feedbacks and issues (built, part 1) | The two statuses and the 15 types (§6). Custom migration: rows only, no table change |
+| **0021** | `ai_qualification` | Feedbacks and issues (built, ADR 025) | `submission_qualifications`, `submission_expertise_suggestions` (§6.3). Generated |
+| **0022** | `feedback_qualify_permission` | Feedbacks and issues (built, ADR 025) | `feedback.qualify` (run the AI qualification again), granted to Rootadmin, Admin and Moderation. Custom migration: rows only, no table change |
 
 Planned, numbered when built (the next free number at that time):
 

@@ -111,15 +111,11 @@ test("the list (p8): title, New submission, the tabs, search, sort and filters, 
   await expect(views.getByRole("button", { name: "Issues" })).toBeVisible();
   // Newest first (p8: "Submitted at ↓").
   await expect(page.getByRole("button", { name: /Last submitted at first/ })).toBeVisible();
+  // allInnerTexts doesn't wait: on a first compile the table may not be drawn yet.
+  await expect(page.locator("thead th").first()).toBeVisible();
   const headers = await page.locator("thead th").allInnerTexts();
-  expect(headers.map((header) => header.trim()).slice(0, 6)).toEqual([
-    "Submission text",
-    "Translation",
-    "Bot score",
-    "AI significance score",
-    "AI comment",
-    "Status",
-  ]);
+  // No Bot score: the client removed it (the record says "Passed bot check").
+  expect(headers.map((header) => header.trim()).slice(0, 5)).toEqual(["Submission text", "Translation", "AI significance score", "AI comment", "Status"]);
   // Both of this run's submissions, the issue (sent last) first.
   await page.getByRole("searchbox", { name: "Search submissions" }).fill(RUN);
   await expect(rows()).toHaveCount(2);
@@ -180,7 +176,7 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
 
   await issueType.getByRole("button", { name: "Visual bug" }).click();
   await page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" }).click();
-  const score = page.getByLabel("Significance score");
+  const score = page.getByLabel("Significance score", { exact: true });
   await score.fill("8.25");
   await score.blur();
   await expect(field("Significance score").getByRole("alert")).toHaveText("Use a number from 0 to 10, with at most one decimal (like 8.2).");
@@ -195,13 +191,14 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
   await openSubmission(ISSUE_TEXT);
   await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { name: "Visual bug" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByLabel("Significance score")).toHaveValue("8.2");
-  const updated = page.locator("[data-history-scroll] [data-history-item=updated]");
+  await expect(page.getByLabel("Significance score", { exact: true })).toHaveValue("8.2");
+  // The admin's one event; the AI qualification's run (ADR 025) is the other edit.
+  const updated = page.locator("[data-history-scroll] [data-history-item=updated]").filter({ hasNotText: "AI qualification" });
   await expect(updated).toHaveCount(1);
   await expect(updated).toContainText("Decision comment");
   // The score keeps its decimal in the History too.
   await expect(updated.getByText("8.2", { exact: true })).toBeVisible();
-  await expect(page.locator("[data-record-panel] [data-counter=edits]")).toContainText("1");
+  await expect(page.locator("[data-record-panel] [data-counter=edits]")).toContainText("2");
 });
 
 async function pickExpertise(name: string) {
@@ -285,4 +282,84 @@ test("the unsaved-changes modal (OPS-145) on a submission: Stay, then Submit cha
   const subject = page.locator("[data-history-subject]").first();
   await expect(subject).toHaveText(/^#\d+ · Feedback$/);
   await expect(subject).toHaveAttribute("href", /^\/admin\/feedback\/[0-9a-f-]{36}$/);
+});
+
+test("the AI qualification (ADR 025): suggestions next to the fields, Accept as the admin's edit, Re-run", async () => {
+  // The API's fake provider (AI_QUALIFICATION_FIXTURE) answers: 6.5, a comment, "keep", two expertise.
+  const text = `Remember the year in the Treasury filters (${RUN}).`;
+  await send("feedback", text, ["ux_friction"]);
+  await openSubmission(text);
+  const field = (label: string) => page.locator(`[data-property="${label}"]`);
+  await expect(page.locator("[data-qualification-status]")).toHaveAttribute("data-qualification-status", "done", { timeout: 15_000 });
+  await expect(field("AI qualification")).toContainText("claude-haiku-5-5 · prompts v1");
+  await expect(field("Bot check")).toContainText("Passed bot check");
+  await expect(field("AI significance score")).toContainText("6.5 · Strong");
+  // The AI's view of the kind and type is in its comment: no type suggestion, no AI note (client, 2026-12-02).
+  await expect(field("AI comment")).toContainText("A clear, genuine submission of the right kind");
+  await expect(field("Feedback type").locator("[data-suggestion]")).toHaveCount(0);
+  await expect(field("AI note")).toHaveCount(0);
+  // The routing suggestion is shown only (client, 2026-12-03); "Sent as" keeps what the visitor chose.
+  await expect(field("AI routing suggestion")).toContainText("AI suggests Keep");
+  await expect(field("AI routing suggestion").getByRole("button")).toHaveCount(0);
+  await expect(field("Sent as")).toContainText("Feedback · UX friction");
+  const acceptScore = page.getByRole("button", { name: /^Accept the AI significance score/ });
+  await expect(acceptScore).toBeVisible();
+  await expect(field("Expertise").locator("[data-suggestion]")).toHaveCount(2);
+  await bothThemes("feedback-ai-qualification-1440");
+  await page.setViewportSize(TABLET);
+  await bothThemes("feedback-ai-qualification-1024");
+  await page.setViewportSize(FRAME);
+
+  // Not over unsaved changes.
+  await page.getByLabel("Decision comment").fill("Draft.");
+  await expect(acceptScore).toBeDisabled();
+  await expect(field("AI qualification")).toContainText("Submit or discard your changes to accept a suggestion.");
+  await page.getByRole("button", { name: "More options" }).click();
+  await page.locator("[data-record-panel]").getByRole("button", { name: "Discard changes" }).click();
+
+  // From the keyboard.
+  await acceptScore.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Feedback updated" })).toBeVisible();
+  await expect(page.getByLabel("Significance score", { exact: true })).toHaveValue("6.5");
+  await expect(field("Significance score")).toContainText("Accepted");
+  const addExpertise = field("Expertise")
+    .getByRole("button", { name: /^Add the suggested expertise: / })
+    .first();
+  const expertiseName = ((await addExpertise.getAttribute("aria-label")) ?? "").replace("Add the suggested expertise: ", "");
+  await addExpertise.click();
+  await expect(field("Expertise").locator("[data-suggestion]").first()).toContainText("Accepted");
+  await expect(page.locator('[data-relation-picker="expertise"]')).toContainText(expertiseName);
+
+  // History: the run by "AI qualification", each acceptance by the admin, with its note.
+  const history = page.locator("[data-history-scroll]");
+  const run = history.locator("[data-history-item=updated]").filter({ hasText: "Suggestions only: an admin decides." });
+  await expect(run).toHaveCount(1);
+  await expect(run.locator("span.font-bold").first()).toHaveText("AI qualification");
+  await expect(history).toContainText("Accepted the AI significance score.");
+  await expect(history).toContainText("Accepted an expertise suggested by the AI qualification.");
+
+  await page.getByRole("button", { name: "Re-run qualification" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Qualification queued" })).toBeVisible();
+  await expect(page.locator("[data-qualification-status]")).toHaveAttribute("data-qualification-status", "done", { timeout: 15_000 });
+  await axe();
+});
+
+test("the list tracks the AI's routing suggestions: an optional column and a filter (read-only)", async () => {
+  // This run's submissions were all qualified by the fake provider, which suggests keeping them.
+  await page.goto(`/admin/feedback?q=${RUN}&filter=routing%3Ais%3Akeep`);
+  await expect(rows().first()).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "AI routing suggestion", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "AI routing suggestion" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("columnheader", { name: "AI routing suggestion", exact: true })).toBeVisible();
+  await expect(rows().first()).toContainText("Keep");
+  await bothThemes("feedback-routing-list-1440");
+  await page.goto(`/admin/feedback?q=${RUN}&filter=routing%3Ais%3Adiscard`);
+  await expect(page.getByText("No submissions match this search or these filters.")).toBeVisible();
+  // Back to the default columns for the suites after this one.
+  await page.getByRole("button", { name: "Columns" }).click();
+  await page.getByRole("dialog", { name: "Columns" }).getByRole("button", { name: "AI routing suggestion" }).click();
+  await page.keyboard.press("Escape");
 });

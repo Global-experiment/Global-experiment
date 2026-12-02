@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FeedbackOptions, Submission } from "../api/types";
-import { formatBotScore, formatScore, patchFor, submissionDraftErrors, toDraft, withKind } from "./submissionDraft";
+import { formatScore, patchFor, submissionDraftErrors, toDraft, withKind } from "./submissionDraft";
 
 // Test fixtures only.
 const OPTIONS: FeedbackOptions = {
@@ -41,6 +41,19 @@ const submission = (extra: Partial<Submission> = {}): Submission => ({
   decisionComment: null,
   updatedAt: "2026-11-30T10:00:00.000Z",
   archivedAt: null,
+  qualification: {
+    status: "off",
+    run: null,
+    attempts: 0,
+    finishedAt: null,
+    lastError: null,
+    promptVersion: null,
+    model: null,
+    advice: null,
+    discardReason: null,
+    expertise: [],
+    significanceLevel: null,
+  },
   ...extra,
 });
 
@@ -85,6 +98,5 @@ describe("a submission's draft", () => {
     expect(formatScore(8.2)).toBe("8.2");
     expect(formatScore(7)).toBe("7.0");
     expect(formatScore(null)).toBe("");
-    expect(formatBotScore(0.02)).toBe("0.02");
   });
 });

@@ -139,6 +139,8 @@ const EXPECTED_ROUTES: Record<string, string> = {
   "POST /api/admin/expertise/items": "taxonomy.create",
   "POST /api/admin/feedback/:id/archive": "feedback.update",
   "POST /api/admin/feedback/:id/restore": "feedback.update",
+  "POST /api/admin/feedback/:id/qualification/accept": "feedback.update",
+  "POST /api/admin/feedback/:id/qualification/run": "feedback.qualify",
   "POST /api/admin/history/:type/:id/comments": "<:type>.read",
   "POST /api/admin/history/:type/:id/views": "<:type>.read",
   "POST /api/admin/invitations": "accounts.manage",

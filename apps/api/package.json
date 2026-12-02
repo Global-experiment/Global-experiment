@@ -21,6 +21,7 @@
     "purge-treasury-documents": "node dist/scripts/purge-treasury-documents.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0",
     "@nestjs/common": "^12.1.2",
     "@nestjs/core": "^12.1.2",
     "@nestjs/platform-express": "^12.1.2",

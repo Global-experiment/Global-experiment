@@ -12,6 +12,7 @@ import { countExistingExpertise } from "../expertise/expertise-refs.js";
 import type { FeedbackListQuery, FeedbackOptionsDto, SubmissionDto, SubmitRequest, UpdateSubmissionRequest } from "./feedback.contracts.js";
 import { FeedbackRepository, KIND_LABELS } from "./feedback.repository.js";
 import { submissions, type SubmissionKind } from "./feedback.schema.js";
+import { QualificationQueue } from "./qualification/qualification.queue.js";
 import { TurnstileService } from "./turnstile.service.js";
 
 /** Public submissions have no account: their History events are the form's. */
@@ -40,6 +41,7 @@ export class FeedbackService {
     private readonly repository: FeedbackRepository,
     private readonly audit: AuditService,
     private readonly turnstile: TurnstileService,
+    private readonly qualification: QualificationQueue,
   ) {}
 
   /** What the composer needs before it sends: the bot check's site key (null: sending is unavailable). */
@@ -74,7 +76,10 @@ export class FeedbackService {
         source: "system",
         meta: { label: submissionLabel({ submissionNumber: row.submissionNumber, kind: input.kind }) },
       });
+      // Queued with the submission itself; the AI qualification runs later, in the background (ADR 025).
+      await this.qualification.queue(tx, row.id, now);
     });
+    await this.qualification.wake();
     return { received: true };
   }
 
@@ -92,7 +97,8 @@ export class FeedbackService {
     return submission;
   }
 
-  async update(id: string, input: UpdateSubmissionRequest, actor: AuditActor): Promise<SubmissionDto> {
+  /** `note`: why the edit was made, shown in History (an accepted AI suggestion, ADR 025). */
+  async update(id: string, input: UpdateSubmissionRequest, actor: AuditActor, note?: string): Promise<SubmissionDto> {
     const before = await this.get(id);
     const { types, statuses } = await this.repository.options();
     const kind: SubmissionKind = input.kind ?? before.kind;
@@ -123,7 +129,7 @@ export class FeedbackService {
       // "Last edited at" moves only when something changed.
       const now = this.clock();
       await tx.update(submissions).set({ updatedAt: now }).where(eq(submissions.id, id));
-      await this.record(tx, after, "updated", actor, changes);
+      await this.record(tx, after, "updated", actor, changes, note);
       return { ...after, updatedAt: now.toISOString() };
     });
   }
@@ -147,7 +153,14 @@ export class FeedbackService {
     });
   }
 
-  private async record(tx: Executor, submission: SubmissionDto, action: "updated" | "archived" | "restored", actor: AuditActor, changes: AuditChange[] = []) {
+  private async record(
+    tx: Executor,
+    submission: SubmissionDto,
+    action: "updated" | "archived" | "restored",
+    actor: AuditActor,
+    changes: AuditChange[] = [],
+    note?: string,
+  ) {
     await this.audit.record(tx, {
       entityType: "submission",
       entityId: submission.id,
@@ -155,7 +168,7 @@ export class FeedbackService {
       actor,
       source: "admin",
       changes,
-      meta: { label: submissionLabel({ submissionNumber: submission.number, kind: submission.kind }) },
+      meta: { label: submissionLabel({ submissionNumber: submission.number, kind: submission.kind }), ...(note ? { note } : {}) },
     });
   }
 }

@@ -62,6 +62,3 @@ export const KIND_LABEL: Record<SubmissionKind, string> = { feedback: "Feedback"
 
 /** A score as the Figma shows it: one decimal ("8.2", "7.0"); empty when there is none. */
 export const formatScore = (value: number | null) => (value === null ? "" : value.toFixed(1));
-
-/** The intake's bot score: two decimals ("0.02"). */
-export const formatBotScore = (value: number | null) => (value === null ? "" : value.toFixed(2));

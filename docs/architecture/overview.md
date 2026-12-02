@@ -39,7 +39,7 @@ flowchart LR
   api --> pg[(PostgreSQL 17)]
   api --> files[(File storage)]
   api -- jobs --> worker["Job runner (pg-boss, same process)"]
-  worker -.-> ai["AI provider (planned)"]
+  worker --> ai["AI provider (Anthropic, off by default)"]
   worker -.-> mail["Mail server (planned)"]
   api --> stripeapi[Stripe API]
 ```
@@ -81,7 +81,7 @@ tables.
 | **Accounts and roles** | Admin identities, sessions, roles, permissions, invitation links, profiles | `admin_users`, `admin_sessions`, `admin_roles`, `admin_permissions`, `admin_role_permissions`, `admin_invitations`, `admin_tokens`, `admin_user_expertise`, `admin_user_pictures` | `/api/admin/auth/*`, `/api/admin/accounts`, `/api/admin/invitations`, `/api/admin/profile` | Accounts; user card; Profile settings | `/admin/login`, `/admin/join`, `/admin/welcome`, `/admin/reset-password` | Expertise, Files, Audit (no People link, decision 018) |
 | **Audit / History** | Who changed what, when; before/after; comments and views | `audit_events`, `record_comments`, `record_views` | written by every module's service; `/api/admin/history/*` | History; History panel on record pages | none | — (used by all) |
 | **Imports** | People and Organizations only, from CSV (ADR 016): column and value matching, check, import, report | `import_runs` | `/api/admin/imports/*` | People / Organizations → More options → Import CSV; Imports page; report pages | none | Directory |
-| **Feedbacks and issues** | What visitors send from Send feedback and Report issue; the admins qualify it: kind, feedback or issue type, expertise, status, significance score, decision comment | `submissions`, `submission_types`, `submission_statuses`, `submission_type_links`, `submission_expertise` (§6) | public `/api/feedback/*` (bot check, ADR 023), `/api/admin/feedback` | Feedbacks and issues (list, record); every History event's ⋮ menu | `/feedback`, `/issue` | Taxonomy, Audit |
+| **Feedbacks and issues** | What visitors send from Send feedback and Report issue; the admins qualify it: kind, feedback or issue type, expertise, status, significance score, decision comment; the AI qualification suggests (ADR 025, off by default) | `submissions`, `submission_types`, `submission_statuses`, `submission_type_links`, `submission_expertise`, `submission_qualifications`, `submission_expertise_suggestions` (§6) | public `/api/feedback/*` (bot check, ADR 023), `/api/admin/feedback` | Feedbacks and issues (list, record); every History event's ⋮ menu | `/feedback`, `/issue` | Taxonomy, Audit |
 | **Settings** | Typed settings and feature flags with environment defaults | `settings` | read by the modules; public donation config | none yet (changed by the owner outside the admin) | Donate page reads public flags | — |
 
 **Planned** (not in the admin menu until they are live, ADR 024; order in
@@ -444,7 +444,7 @@ idempotent); moving it to a job stays planned. Jobs:
 |---|---|---|
 | Stripe event processing | Webhook stores the event, job processes it | The webhook answers Stripe fast; processing is idempotent (`stripe_events`). |
 | Stripe fee reconciliation | Every 15 min | Fills fee/net when Stripe's balance transaction wasn't ready. |
-| AI triage of a submission | On submission | Translation, significance score, note, bot score (§4.5). |
+| AI qualification of a submission | On submission, then every minute for retries (when `AI_QUALIFICATION_ENABLED`) | One at a time, within a daily cap: translation, significance, comment (with its view of the kind and type), routing suggestion, expertise (§3.5, ADR 025). |
 | Outbound email | On demand | Waitlist confirmation, acknowledgements; retried with backoff. |
 | Inbound mail sync | Every few minutes (or push) | Stalwart → `mail_messages`. |
 | Backups check | Daily | Reports the last backup's age and size to the dashboard. |
@@ -472,16 +472,22 @@ delete, ADR 017):
 
 ### 3.5 AI layer
 
-Planned, first for the **automatic qualification of feedback and issues**
-(the next module, roadmap §2): Notion's "AI note", "AI significance score",
-"Bot score" and "Translation". Behind an `AiProvider`
-interface (`translate`, `assess`), one adapter per provider; the provider
-is **Q12**. Rules: AI output is stored as a suggestion next to the human
-value (e.g. `ai_significance_score` vs `significance_score`) and never
-decides anything on its own; the model, prompt version and time are stored
-with each result; personal data is not sent beyond the submission text; a
-provider outage leaves the submission untriaged, never lost. No AI in
-imports (data-model §5).
+**Built for the qualification of feedbacks and issues** ([ADR 025](./decisions/025-ai-qualification.md),
+off by default: `AI_QUALIFICATION_ENABLED`). A background worker suggests the
+translation, the AI significance score, the AI comment (with its view of the
+kind and type), a read-only routing suggestion (keep, move to feedback or
+issue, discard) and the expertise needed; the admins accept the score and
+the expertise or not, and
+`feedback.qualify` re-runs it. The AI note is no longer filled (client). Anthropic
+(`claude-haiku-5-5`) through the official SDK, behind `QualificationProvider`;
+emails and phone numbers are removed before the text leaves; the bot score is
+not the AI's (Turnstile, ADR 023). The provider and model are proposals
+awaiting the client (**Q12**). Rules: AI output is stored as a suggestion
+next to the human value (e.g. `ai_significance_score` vs
+`significance_score`) and never decides anything on its own; the model,
+prompt version and time are stored with each result; personal data is not
+sent beyond the submission text; a provider outage leaves the submission
+queued, never lost. No AI in imports (data-model §5).
 
 ### 3.6 Email
 
@@ -574,7 +580,7 @@ only, validated at startup).
 | **Stripe** | Treasury (donations) | both | Hosted Checkout, one-off; **monthly behind the `donations.monthly` flag (off)**, no yearly; webhooks with signature check, exactly-once processing, refunds as negative entries, fees from balance transactions; Stripe sends the email receipts. Test mode until the client says otherwise. |
 | **Wise** | Treasury (later) | read | Balance and statement sync into `treasury_entries` (`source = wise`), then payouts in v1.0. Not in v0.1 unless asked. |
 | **Stalwart** | Messages, Emails, Waitlist | both | JMAP inbound, SMTP outbound. |
-| **AI provider** | Feedback and issues | out | Translation and assessment, behind `AiProvider`. |
+| **AI provider** (Anthropic, Q12) | Feedback and issues | out | The AI qualification (ADR 025), behind `QualificationProvider`; off unless `AI_QUALIFICATION_ENABLED`. |
 | **Analytics** (Plausible or Matomo, **Q13**) | Analytics page | read | The admin page reads the tool's stats API; the site loads its script. |
 
 ## 5. Deployment and operations

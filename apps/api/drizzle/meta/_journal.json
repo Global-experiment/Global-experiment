@@ -148,6 +148,20 @@
       "when": 1795452943917,
       "tag": "0020_feedback_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796221093800,
+      "tag": "0021_ai_qualification",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796221095444,
+      "tag": "0022_feedback_qualify_permission",
+      "breakpoints": true
     }
   ]
 }

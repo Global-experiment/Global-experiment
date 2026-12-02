@@ -14,23 +14,33 @@ import type { ListField } from "../table/fields";
 import type { SortRule } from "../table/listState";
 import { SavedViews, type SavedView } from "../table/SavedViews";
 import { AdminButton, focusRing, Popover } from "../ui/controls";
-import { formatBotScore, formatScore, KIND_LABEL } from "./submissionDraft";
+import { ROUTING_LABEL, routingText } from "./AiRouting";
+import { formatScore, KIND_LABEL } from "./submissionDraft";
 
 const DEFAULT_SORT: SortRule[] = [{ field: "submitted", direction: "desc" }];
 
 const text = (value: string | null, search: string): ReactNode => (value ? <Highlight text={value} query={search} /> : null);
 
 /**
- * Feedbacks and issues.pdf p8, measured: Submission text 360, Translation 220, Bot score 110, AI significance
- * score 200, AI comment 300; the frame cuts off after them. The admins' fields follow (Status, Type…), then
+ * Feedbacks and issues.pdf p8, measured: Submission text 360, Translation 220, AI significance score 200, AI
+ * comment 300; the frame cuts off after them. Its Bot score column is gone: the client removed the bot score
+ * (2026-12-02; the record says "Passed bot check", ADR 025). The admins' fields follow (Status, Type…), then
  * the rest, hidden until chosen in the column settings.
  */
 const COLUMNS: TableColumn<Submission>[] = [
   { id: "body", label: "Submission text", icon: "title", width: 360, render: (row, s) => text(row.body, s) },
   { id: "translation", label: "Translation", icon: "title", width: 220, render: (row) => row.translation },
-  { id: "bot", label: "Bot score", icon: "tag", width: 110, render: (row) => formatBotScore(row.botScore) },
   { id: "ai_score", label: "AI significance score", icon: "tag", width: 200, render: (row) => formatScore(row.aiSignificanceScore) },
   { id: "ai_comment", label: "AI comment", icon: "title", width: 300, render: (row) => row.aiComment },
+  // The AI's routing suggestion (ADR 025), read-only: shown on request next to the other AI columns.
+  {
+    id: "routing",
+    label: "AI routing suggestion",
+    icon: "select",
+    width: 200,
+    defaultHidden: true,
+    render: (row) => (row.qualification.advice ? routingText(row.qualification.advice, row.qualification.discardReason) : null),
+  },
   { id: "status", label: "Status", icon: "select", width: 130, render: (row) => row.status?.label ?? "New" },
   { id: "kind", label: "Type", icon: "select", width: 110, render: (row) => KIND_LABEL[row.kind] },
   { id: "type", label: "Feedback or issue type", icon: "select", width: 190, render: (row) => row.type?.label },
@@ -125,6 +135,13 @@ export function FeedbackList() {
         icon: "select",
         operators: ["is", "is_not", "is_empty"],
         options: (options.data?.types ?? []).map((type) => ({ value: type.key, label: `${type.label} (${KIND_LABEL[type.kind]})` })),
+      },
+      {
+        id: "routing",
+        label: "AI routing suggestion",
+        icon: "select",
+        operators: ["is", "is_empty"],
+        options: Object.entries(ROUTING_LABEL).map(([value, label]) => ({ value, label })),
       },
       { id: "submitted", label: "Submitted at", icon: "schedule", operators: [], sort: "dates" },
       { id: "significance", label: "Significance score", icon: "tag", operators: [], sort: "text" },

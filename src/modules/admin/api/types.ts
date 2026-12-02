@@ -516,9 +516,11 @@ export interface Submission {
   submittedAt: string;
   externalSubmissionId: string | null;
   translation: string | null;
+  /** Unused: the client removed the bot score; never shown (the record says "Passed bot check"). */
   botScore: number | null;
   aiSignificanceScore: number | null;
   aiComment: string | null;
+  /** Unused: the client removed the AI note (ADR 025); never shown. */
   aiNote: string | null;
   /** The admins' feedback or issue type. */
   type: VocabularyEntry | null;
@@ -530,6 +532,31 @@ export interface Submission {
   /** "Last edited at": the last admin edit (the submission time until then). */
   updatedAt: string;
   archivedAt: string | null;
+  qualification: SubmissionQualification;
+}
+
+/** "off": the setting is off; "not_run": sent while it was off (ADR 025). */
+export type QualificationStatus = "off" | "not_run" | "queued" | "running" | "done" | "failed";
+export type QualificationAdvice = "keep" | "feedback" | "issue" | "discard";
+export type DiscardReason = "spam" | "empty" | "abusive" | "other";
+
+/** The AI qualification of a submission: suggestions only, each accepted (or not) by an admin. */
+export interface SubmissionQualification {
+  status: QualificationStatus;
+  run: number | null;
+  attempts: number;
+  finishedAt: string | null;
+  /** A code ("timeout", "invalid_reply"…), never the provider's words. */
+  lastError: string | null;
+  promptVersion: string | null;
+  model: string | null;
+  /** Pending the client: its own field and screen block (AiAdvice.tsx), removable on its own. */
+  advice: QualificationAdvice | null;
+  discardReason: DiscardReason | null;
+  /** As many as the AI suggests, in its order; accepting one only adds it. */
+  expertise: { id: string; name: string; reason: string | null }[];
+  /** The AI significance score's level on the kind's scale ("Strong", "Severe"). */
+  significanceLevel: string | null;
 }
 
 /** The record types that have a detail page with a history. */
