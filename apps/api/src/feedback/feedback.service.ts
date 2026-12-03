@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { AuditService, type Executor } from "../audit/audit.service.js";
 import type { AuditActor, AuditChange } from "../audit/audit.types.js";
 import { submissionLabel } from "../audit/entity-labels.js";
-import { diffRecord, type FieldSpec } from "../audit/record-fields.js";
+import { diffRecord, isEmptyValue, type FieldSpec } from "../audit/record-fields.js";
 import { CLOCK, type Clock } from "../common/clock/clock.js";
 import { DATABASE, type Database } from "../common/database/database.module.js";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError, ValidationFailedError } from "../common/errors/api-error.js";
@@ -21,7 +21,8 @@ const PUBLIC_FORM: AuditActor = { type: "automation", label: "Public form" };
 /** The fields the History records on "Submit changes", in the record's order (Figma p9–p10). */
 export const SUBMISSION_FIELDS: readonly FieldSpec<SubmissionDto>[] = [
   { field: "kind", label: "Type", kind: "select", get: (s) => ({ key: s.kind, label: KIND_LABELS[s.kind] }) },
-  { field: "type", label: "Feedback or issue type", kind: "select", get: (s) => s.type },
+  // Several values since OPS-20/21 (earlier events hold one, as a select).
+  { field: "type", label: "Feedback or issue type", kind: "relation", get: (s) => s.types.map((type) => ({ id: type.key, label: type.label })) },
   { field: "expertise", label: "Expertise", kind: "relation", ordered: true, get: (s) => s.expertise.map((item) => ({ id: item.id, label: item.name })) },
   { field: "status", label: "Status", kind: "select", get: (s) => s.status },
   { field: "significanceScore", label: "Significance score", kind: "number", get: (s) => s.significanceScore },
@@ -68,12 +69,19 @@ export class FeedbackService {
         locale: input.locale,
         at: now,
       });
+      // The starting values of Type and Feedback or Issue type (OPS-20/21): History shows how it was sent.
+      const created = (await this.repository.find(row.id, tx))!;
+      const changes: AuditChange[] = SUBMISSION_FIELDS.filter((spec) => spec.field === "kind" || spec.field === "type").flatMap((spec) => {
+        const after = spec.get(created);
+        return isEmptyValue(after) ? [] : [{ field: spec.field, label: spec.label, kind: spec.kind, before: null, after }];
+      });
       await this.audit.record(tx, {
         entityType: "submission",
         entityId: row.id,
         action: "created",
         actor: PUBLIC_FORM,
         source: "system",
+        changes,
         meta: { label: submissionLabel({ submissionNumber: row.submissionNumber, kind: input.kind }) },
       });
       // Queued with the submission itself; the AI qualification runs later, in the background (ADR 025).
@@ -102,10 +110,10 @@ export class FeedbackService {
     const before = await this.get(id);
     const { types, statuses } = await this.repository.options();
     const kind: SubmissionKind = input.kind ?? before.kind;
-    // A new kind drops a type of the other kind, unless a type of the new kind comes with it.
-    const typeKey = input.typeKey !== undefined ? input.typeKey : before.type && kind !== before.kind ? null : undefined;
-    if (typeKey && !types.some((type) => type.key === typeKey && type.kind === kind)) {
-      throw new ValidationFailedError([{ path: "typeKey", message: kind === "feedback" ? "Choose a feedback type." : "Choose an issue type." }]);
+    // A new kind drops the types of the other kind, unless types of the new kind come with it.
+    const typeKeys = input.typeKeys ?? (kind !== before.kind ? [] : undefined);
+    if (typeKeys?.some((key) => !types.some((type) => type.key === key && type.kind === kind))) {
+      throw new ValidationFailedError([{ path: "typeKeys", message: kind === "feedback" ? "Choose feedback types." : "Choose issue types." }]);
     }
     if (input.statusKey && !statuses.some((status) => status.key === input.statusKey)) {
       throw new ValidationFailedError([{ path: "statusKey", message: "Unknown status." }]);
@@ -115,13 +123,15 @@ export class FeedbackService {
     }
 
     return this.db.transaction(async (tx) => {
+      // The old types go before the kind changes: the database keeps each type with its kind.
+      if (typeKeys !== undefined) await this.repository.setTypes(tx, id, before.kind, []);
       const values: Partial<typeof submissions.$inferInsert> = {};
       if (input.kind !== undefined) values.kind = input.kind;
-      if (typeKey !== undefined) values.typeKey = typeKey;
       if (input.statusKey !== undefined) values.statusKey = input.statusKey;
       if (input.significanceScore !== undefined) values.significanceScore = input.significanceScore;
       if (input.decisionComment !== undefined) values.decisionComment = input.decisionComment;
       if (Object.keys(values).length > 0) await tx.update(submissions).set(values).where(eq(submissions.id, id));
+      if (typeKeys?.length) await this.repository.setTypes(tx, id, kind, typeKeys);
       if (input.expertiseIds !== undefined) await this.repository.setExpertise(tx, id, input.expertiseIds);
       const after = (await this.repository.find(id, tx))!;
       const changes = diffRecord(SUBMISSION_FIELDS, before, after);

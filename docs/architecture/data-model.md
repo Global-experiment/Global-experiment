@@ -652,7 +652,7 @@ stored: the rate limit keeps the address in memory only, and the bot check
 | `id` | uuid PK | | |
 | `submission_number` | integer identity | Unique, > 0 | Feedback issue ID |
 | `kind` | text | `feedback`, `issue` (CHECK); an admin may reclassify | Type |
-| `submitted_kind` | text | `feedback`, `issue` (CHECK); what the visitor chose, never changes | — |
+| `submitted_kind` | text | `feedback`, `issue` (CHECK); what the visitor chose, never changes; not shown (History holds the starting values, OPS-20/21) | — |
 | `body` | text | 1–5,000 characters after trim | Submission text |
 | `source_page` | text null | Same-site path, ≤ 300, starts with `/` (the site's sanitizer, shared with the API) | Source page |
 | `locale` | text null | Language tag shape, ≤ 35 | Locale |
@@ -663,7 +663,7 @@ stored: the rate limit keeps the address in memory only, and the bot check
 | `ai_significance_score` | numeric(3,1) null | 0–10; automatic (Q7) | AI significance score |
 | `ai_comment` | text null | ≤ 500; automatic | AI comment |
 | `ai_note` | text null | ≤ 5,000; automatic | AI note |
-| `type_key` | text null | The admins' feedback or issue type; `(type_key, kind)` → `submission_types(key, kind)` | Feedback type / Issue type |
+| `type_key` | text null | Unused since 0025: the types are in `submission_assigned_types` (§6.2). Kept, not dropped; `(type_key, kind)` → `submission_types(key, kind)` | — |
 | `status_key` | text null → `submission_statuses` | None = new | Status |
 | `significance_score` | numeric(3,1) null | 0.0–10.0, one decimal, set by an admin | Significance score |
 | `decision_comment` | text null | ≤ 5,000 | Decision comment |
@@ -675,7 +675,7 @@ Discarded. None means new; archiving is the archive action, not a status
 (client, 2026-11-23, Q6).
 
 Indexes: `submitted_at` (newest first, the list's default), `kind`,
-`status_key`, `type_key`, `archived_at`.
+`status_key`, `type_key`, `archived_at`. Unique `(id, kind)` (0023), for the record's types.
 
 ### 6.2 Types and expertise
 
@@ -685,8 +685,17 @@ Indexes: `submitted_at` (newest first, the list's default), `kind`,
   bug, Crash, Performance, Data loss, Security vulnerability,
   Accessibility, Broken link, Compatibility (the composers' lists, Figma
   p12–p13).
+- `submission_assigned_types(submission_id, kind, type_key)` (0024): the
+  record's "Feedback type" or "Issue type", one property with several values
+  (OPS-20/21). The visitor's picks fill it at intake, and the creation's
+  History event shows them; admins change it later, as ordinary History
+  changes. Composite foreign keys `(submission_id, kind) → submissions(id,
+  kind)` and `(type_key, kind) → submission_types(key, kind)`: only types of
+  the submission's current kind, so a new kind replaces them. 0025 filled it
+  for earlier submissions, only where empty: the admin's `type_key`, else
+  the picks of the current kind.
 - `submission_type_links(submission_id, kind, type_key)`: the types the
-  visitor picked, kept as sent. Composite foreign keys
+  visitor picked, kept as sent; not written since OPS-20/21 (kept, unused). Composite foreign keys
   `(submission_id, kind) → submissions(id, submitted_kind)` and
   `(type_key, kind) → submission_types(key, kind)`: the database
   guarantees a feedback only holds feedback types.
@@ -723,8 +732,9 @@ suggestions, `feedback.qualify` runs the AI qualification again;
 ```mermaid
 erDiagram
   submissions }o--o| submission_statuses : status
-  submissions }o--o| submission_types : "admin type"
-  submissions ||--o{ submission_type_links : "picked"
+  submissions ||--o{ submission_assigned_types : "types"
+  submission_types ||--o{ submission_assigned_types : ""
+  submissions ||--o{ submission_type_links : "picked (unused)"
   submission_types ||--o{ submission_type_links : ""
   submissions ||--o{ submission_expertise : ""
   expertise_items ||--o{ submission_expertise : ""
@@ -734,7 +744,7 @@ erDiagram
     text kind "feedback | issue"
     text submitted_kind "feedback | issue"
     text body
-    text type_key FK
+    text type_key "unused"
     text status_key FK
     numeric significance_score "0.0-10.0"
   }
@@ -991,6 +1001,9 @@ files; data steps and triggers are added to the generated file by hand.
 | **0020** | `feedback_lookups` | Feedbacks and issues (built, part 1) | The two statuses and the 15 types (§6). Custom migration: rows only, no table change |
 | **0021** | `ai_qualification` | Feedbacks and issues (built, ADR 025) | `submission_qualifications`, `submission_expertise_suggestions` (§6.3). Generated |
 | **0022** | `feedback_qualify_permission` | Feedbacks and issues (built, ADR 025) | `feedback.qualify` (run the AI qualification again), granted to Rootadmin, Admin and Moderation. Custom migration: rows only, no table change |
+| **0023** | `submissions_id_kind_unique` | Feedbacks and issues (built, OPS-20/21) | Unique `submissions(id, kind)`, which 0024's foreign key needs (its own migration: drizzle-kit writes the foreign key before the rule in one file). Generated |
+| **0024** | `feedback_assigned_types` | Feedbacks and issues (built, OPS-20/21) | `submission_assigned_types`: the record's types, several per submission (§6.2). Generated |
+| **0025** | `feedback_types_from_picks` | Feedbacks and issues (built, OPS-20/21) | Fills `submission_assigned_types` for earlier submissions, only where empty: the admin's `type_key`, else the visitor's picks of the current kind. Idempotent; nothing deleted or cleared. Custom migration: rows only |
 
 Planned, numbered when built (the next free number at that time):
 

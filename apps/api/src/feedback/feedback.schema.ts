@@ -62,7 +62,7 @@ export const submissions = pgTable(
     submissionNumber: integer("submission_number").notNull().generatedByDefaultAsIdentity(),
     /** Feedback or issue now: an admin may reclassify it. */
     kind: text("kind").notNull(),
-    /** What the visitor chose; never changes. */
+    /** What the visitor chose; never changes. Not shown since OPS-20/21: History holds the starting values. */
     submittedKind: text("submitted_kind").notNull(),
     /** "Submission text". */
     body: text("body").notNull(),
@@ -78,6 +78,7 @@ export const submissions = pgTable(
     aiComment: text("ai_comment"),
     aiNote: text("ai_note"),
     // The admins' qualification.
+    /** Unused since migration 0024: the types are in `submission_assigned_types` (several, OPS-20/21). Kept. */
     typeKey: text("type_key"),
     statusKey: text("status_key").references(() => submissionStatuses.key, { onDelete: "restrict", onUpdate: "cascade" }),
     significanceScore: numeric("significance_score", { precision: 3, scale: 1, mode: "number" }),
@@ -95,6 +96,8 @@ export const submissions = pgTable(
       .where(sql`${table.externalSubmissionId} is not null`),
     // What the visitor's picks point to: the submission as it was sent.
     unique("submissions_id_submitted_kind_unique").on(table.id, table.submittedKind),
+    // What the record's types point to: the submission as it is now.
+    unique("submissions_id_kind_unique").on(table.id, table.kind),
     // The admins' type belongs to the submission's current kind (no type passes).
     foreignKey({ name: "submissions_type_of_kind_fk", columns: [table.typeKey, table.kind], foreignColumns: [submissionTypes.key, submissionTypes.kind] })
       .onDelete("restrict")
@@ -127,7 +130,10 @@ export const submissions = pgTable(
   ],
 );
 
-/** The types the visitor picked, kept as sent: only types of the kind they chose (composite foreign keys). */
+/**
+ * The types the visitor picked, kept as sent: only types of the kind they chose (composite foreign keys).
+ * Not written since OPS-20/21: the picks fill the record's types (`submission_assigned_types`) at intake. Kept.
+ */
 export const submissionTypeLinks = pgTable(
   "submission_type_links",
   {
@@ -146,6 +152,32 @@ export const submissionTypeLinks = pgTable(
       .onDelete("restrict")
       .onUpdate("cascade"),
     index("submission_type_links_type_key_idx").on(table.typeKey),
+  ],
+);
+
+/**
+ * The record's "Feedback type" or "Issue type" (OPS-20/21): one property, several values. The visitor's picks fill
+ * it at intake; admins change it later, and History holds every change. Only types of the submission's current
+ * kind (composite foreign keys): a new kind replaces them.
+ */
+export const submissionAssignedTypes = pgTable(
+  "submission_assigned_types",
+  {
+    submissionId: uuid("submission_id").notNull(),
+    kind: text("kind").notNull(),
+    typeKey: text("type_key").notNull(),
+  },
+  (table) => [
+    primaryKey({ name: "submission_assigned_types_pk", columns: [table.submissionId, table.typeKey] }),
+    foreignKey({
+      name: "submission_assigned_types_submission_fk",
+      columns: [table.submissionId, table.kind],
+      foreignColumns: [submissions.id, submissions.kind],
+    }).onDelete("restrict"),
+    foreignKey({ name: "submission_assigned_types_type_fk", columns: [table.typeKey, table.kind], foreignColumns: [submissionTypes.key, submissionTypes.kind] })
+      .onDelete("restrict")
+      .onUpdate("cascade"),
+    index("submission_assigned_types_type_key_idx").on(table.typeKey),
   ],
 );
 

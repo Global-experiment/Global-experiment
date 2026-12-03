@@ -4,8 +4,8 @@ import type { FeedbackOptions, Submission, SubmissionKind } from "../api/types";
 /** What an admin can change on a submission (the rest is what the visitor sent, or the intake's). */
 export interface SubmissionDraft {
   kind: SubmissionKind;
-  /** The admins' feedback or issue type ("" = none). */
-  typeKey: string;
+  /** The feedback or issue types: the visitor's picks until an admin changes them (OPS-20/21). */
+  typeKeys: string[];
   /** "" = new. */
   statusKey: string;
   expertise: { id: string; label: string }[];
@@ -16,18 +16,18 @@ export interface SubmissionDraft {
 
 export const toDraft = (submission: Submission): SubmissionDraft => ({
   kind: submission.kind,
-  typeKey: submission.type?.key ?? "",
+  typeKeys: submission.types.map((type) => type.key),
   statusKey: submission.status?.key ?? "",
   expertise: submission.expertise.map((item) => ({ id: item.id, label: item.name })),
   significanceScore: submission.significanceScore === null ? "" : String(submission.significanceScore),
   decisionComment: submission.decisionComment ?? "",
 });
 
-/** A new kind drops a type of the other kind (as the API does), so the draft never holds a mismatch. */
+/** A new kind drops the types of the other kind (as the API does), so the draft never holds a mismatch. */
 export function withKind(draft: SubmissionDraft, kind: SubmissionKind, options: FeedbackOptions | undefined): SubmissionDraft {
   if (kind === draft.kind) return draft;
-  const keepsType = options?.types.some((type) => type.key === draft.typeKey && type.kind === kind) ?? false;
-  return { ...draft, kind, typeKey: keepsType ? draft.typeKey : "" };
+  const ofKind = (key: string) => options?.types.some((type) => type.key === key && type.kind === kind) ?? false;
+  return { ...draft, kind, typeKeys: draft.typeKeys.filter(ofKind) };
 }
 
 const sameNumber = (a: string, b: string) => (a.trim() === "" ? b.trim() === "" : b.trim() !== "" && Number(a) === Number(b));
@@ -36,7 +36,7 @@ const sameNumber = (a: string, b: string) => (a.trim() === "" ? b.trim() === "" 
 export function patchFor(base: SubmissionDraft, draft: SubmissionDraft): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   if (draft.kind !== base.kind) patch.kind = draft.kind;
-  if (draft.typeKey !== base.typeKey) patch.typeKey = draft.typeKey || null;
+  if ([...draft.typeKeys].sort().join() !== [...base.typeKeys].sort().join()) patch.typeKeys = draft.typeKeys;
   if (draft.statusKey !== base.statusKey) patch.statusKey = draft.statusKey || null;
   if (draft.expertise.map((item) => item.id).join() !== base.expertise.map((item) => item.id).join()) {
     patch.expertiseIds = draft.expertise.map((item) => item.id);

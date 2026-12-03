@@ -122,6 +122,9 @@ test("the list (p8): title, New submission, the tabs, search, sort and filters, 
   await expect(rows().nth(0)).toContainText(ISSUE_TEXT);
   await expect(rows().nth(1)).toContainText(FEEDBACK_TEXT);
   await expect(rows().nth(0)).toContainText("New");
+  // The type column holds the visitor's picks (OPS-20/21), one per line.
+  await expect(rows().nth(0).locator("td").filter({ hasText: "Functional bug" })).toHaveCount(1);
+  await expect(rows().nth(1).locator("td").filter({ hasText: "Enhancement" })).toContainText("Content suggestion");
   await bothThemes("feedback-p08-list-1440");
 
   // The tabs are the kind.
@@ -163,7 +166,12 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
   await openSubmission(ISSUE_TEXT);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Issue");
   const field = (label: string) => page.locator(`[data-property="${label}"]`);
-  await expect(field("Sent as")).toContainText("Issue · Functional bug");
+  // One type property (OPS-20/21): the visitor's pick is the Issue type; no "Sent as".
+  await expect(field("Sent as")).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { pressed: true })).toHaveText(["Functional bug"]);
+  const created = page.locator("[data-history-scroll] [data-history-item=created]");
+  await expect(created.locator("[data-change=kind]")).toContainText("Issue");
+  await expect(created.locator("[data-change=type]")).toContainText("Functional bug");
   await expect(field("Translation")).toContainText("—");
   await expect(field("Source page").getByRole("link")).toHaveAttribute("href", "/treasury");
   await expect(field("Locale")).toContainText("en-GB");
@@ -189,13 +197,15 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
   await expect(page).toHaveURL(/\/admin\/feedback(\?|$)/);
 
   await openSubmission(ISSUE_TEXT);
-  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { name: "Visual bug" })).toHaveAttribute("aria-pressed", "true");
+  // Several types: the visitor's and the admin's.
+  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { pressed: true })).toHaveText(["Functional bug", "Visual bug"]);
   await expect(page.getByRole("group", { name: "Status" }).getByRole("button", { name: "Roadmap item" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByLabel("Significance score", { exact: true })).toHaveValue("8.2");
   // The admin's one event; the AI qualification's run (ADR 025) is the other edit.
   const updated = page.locator("[data-history-scroll] [data-history-item=updated]").filter({ hasNotText: "AI qualification" });
   await expect(updated).toHaveCount(1);
   await expect(updated).toContainText("Decision comment");
+  await expect(updated.locator("[data-change=type]")).toContainText("Visual bug");
   // The score keeps its decimal in the History too.
   await expect(updated.getByText("8.2", { exact: true })).toBeVisible();
   await expect(page.locator("[data-record-panel] [data-counter=edits]")).toContainText("2");
@@ -218,11 +228,12 @@ test("a new kind (p10 Feedback): its own type list; Discard puts the issue back"
   await expect(feedbackType.getByRole("button", { pressed: true })).toHaveCount(0);
   await page.getByRole("button", { name: "More options" }).click();
   await page.locator("[data-record-panel]").getByRole("button", { name: "Discard changes" }).click();
-  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { name: "Visual bug" })).toHaveAttribute("aria-pressed", "true");
+  // Several types: the visitor's and the admin's.
+  await expect(page.getByRole("group", { name: "Issue type" }).getByRole("button", { pressed: true })).toHaveText(["Functional bug", "Visual bug"]);
 
   await openSubmission(FEEDBACK_TEXT);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Feedback");
-  await expect(page.locator('[data-property="Sent as"]')).toContainText("Feedback · Enhancement · Content suggestion");
+  await expect(page.getByRole("group", { name: "Feedback type" }).getByRole("button", { pressed: true })).toHaveText(["Enhancement", "Content suggestion"]);
   await bothThemes("feedback-p10-feedback-1440");
 });
 
@@ -298,10 +309,10 @@ test("the AI qualification (ADR 025): suggestions next to the fields, Accept as 
   await expect(field("AI comment")).toContainText("A clear, genuine submission of the right kind");
   await expect(field("Feedback type").locator("[data-suggestion]")).toHaveCount(0);
   await expect(field("AI note")).toHaveCount(0);
-  // The routing suggestion is shown only (client, 2026-12-03); "Sent as" keeps what the visitor chose.
+  // The routing suggestion is shown only (client, 2026-12-03); the visitor's pick stays the Feedback type.
   await expect(field("AI routing suggestion")).toContainText("AI suggests Keep");
   await expect(field("AI routing suggestion").getByRole("button")).toHaveCount(0);
-  await expect(field("Sent as")).toContainText("Feedback · UX friction");
+  await expect(page.getByRole("group", { name: "Feedback type" }).getByRole("button", { pressed: true })).toHaveText(["UX friction"]);
   const acceptScore = page.getByRole("button", { name: /^Accept the AI significance score/ });
   await expect(acceptScore).toBeVisible();
   await expect(field("Expertise").locator("[data-suggestion]")).toHaveCount(2);

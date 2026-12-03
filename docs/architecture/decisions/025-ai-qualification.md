@@ -55,7 +55,7 @@ and that the bot score can't come from a language model.
   its reason) on the record, and as an optional column and a filter in the
   list, so admins can follow it. Nothing applies it: **the AI never changes
   a submission's kind or type**, or anything the visitor or an admin set;
-  the record always shows what the visitor chose ("Sent as"), and only an
+  History shows what the visitor chose (the creation's starting values, OPS-20/21), and only an
   admin changes the kind, by hand. It stays apart: its own field in the
   reply (`advice`), prompt section (`prompts/v1/advice.ts`), columns, record
   block (`AiRouting.tsx`) and tests (`qualification-routing.e2e.test.ts`).

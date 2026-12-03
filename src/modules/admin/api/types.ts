@@ -506,11 +506,7 @@ export interface Submission {
   /** "Feedback issue ID". */
   number: number;
   kind: SubmissionKind;
-  /** What the visitor sent it as (an admin may reclassify it). */
-  submittedKind: SubmissionKind;
   body: string;
-  /** The types the visitor picked, as sent. */
-  pickedTypes: VocabularyEntry[];
   sourcePage: string | null;
   locale: string | null;
   submittedAt: string;
@@ -522,8 +518,8 @@ export interface Submission {
   aiComment: string | null;
   /** Unused: the client removed the AI note (ADR 025); never shown. */
   aiNote: string | null;
-  /** The admins' feedback or issue type. */
-  type: VocabularyEntry | null;
+  /** "Feedback type" or "Issue type": the visitor's picks at intake, then the admins' (OPS-20/21). */
+  types: VocabularyEntry[];
   /** Null = new. */
   status: VocabularyEntry | null;
   expertise: { id: string; name: string }[];

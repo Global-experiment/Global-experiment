@@ -63,7 +63,7 @@ export const FeedbackListQuery = listQuerySchema({
     kind: { operators: ["is"], value: kind },
     /** "is empty" = new. */
     status: { operators: ["is", "is_not", "is_empty"], value: vocabularyKey },
-    /** The admins' feedback or issue type. */
+    /** The feedback or issue types: "is" = has it, "is not" = doesn't have it, "is empty" = none. */
     type: { operators: ["is", "is_not", "is_empty"], value: vocabularyKey },
     expertise: { operators: ["is"], value: z.uuid() },
     /** The AI's routing suggestion (ADR 025); "is empty" = none (not qualified, or turned off). */
@@ -92,7 +92,12 @@ const significanceScore = z
 export const UpdateSubmissionRequest = z
   .strictObject({
     kind: kind.optional(),
-    typeKey: vocabularyKey.nullable().optional(),
+    /** The feedback or issue types of the kind (several, OPS-20/21); [] clears them. */
+    typeKeys: z
+      .array(vocabularyKey)
+      .max(9)
+      .refine((keys) => new Set(keys).size === keys.length, "Each type once.")
+      .optional(),
     statusKey: vocabularyKey.nullable().optional(),
     expertiseIds: z
       .array(z.uuid())
@@ -168,10 +173,7 @@ export interface SubmissionDto {
   /** "Feedback issue ID". */
   number: number;
   kind: (typeof SUBMISSION_KINDS)[number];
-  submittedKind: (typeof SUBMISSION_KINDS)[number];
   body: string;
-  /** The types the visitor picked, as sent. */
-  pickedTypes: VocabularyEntry[];
   sourcePage: string | null;
   locale: string | null;
   submittedAt: string;
@@ -181,7 +183,8 @@ export interface SubmissionDto {
   aiSignificanceScore: number | null;
   aiComment: string | null;
   aiNote: string | null;
-  type: VocabularyEntry | null;
+  /** "Feedback type" or "Issue type": the visitor's picks at intake, then the admins' (OPS-20/21). */
+  types: VocabularyEntry[];
   /** null = new. */
   status: VocabularyEntry | null;
   expertise: SubmissionExpertiseDto[];

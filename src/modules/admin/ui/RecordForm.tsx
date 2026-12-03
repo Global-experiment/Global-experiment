@@ -394,18 +394,53 @@ export function Pills({
       {options.map((option) => {
         const selected = option.value === value;
         return (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => (selected ? allowEmpty && onChange("") : onChange(option.value))}
-            className={`flex h-8 cursor-pointer items-center rounded-full px-2 text-meta whitespace-nowrap text-text-primary ring-1 ${selected ? "ring-text-primary" : "ring-line hover:ring-text-muted"} ${focusRing}`}
-          >
+          <Pill key={option.value} selected={selected} onClick={() => (selected ? allowEmpty && onChange("") : onChange(option.value))}>
             {option.label}
-          </button>
+          </Pill>
         );
       })}
     </div>
+  );
+}
+
+/**
+ * The same pills, several selected (Feedback type, Issue type: OPS-20/21):
+ * each pill toggles on and off; the values keep the options' order.
+ */
+export function MultiPills({
+  label,
+  options,
+  values,
+  onChange,
+}: {
+  label: string;
+  options: readonly PillOption[];
+  values: readonly string[];
+  onChange: (values: string[]) => void;
+}) {
+  const toggle = (value: string) =>
+    onChange(options.map((option) => option.value).filter((key) => (key === value ? !values.includes(key) : values.includes(key))));
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
+      {options.map((option) => (
+        <Pill key={option.value} selected={values.includes(option.value)} onClick={() => toggle(option.value)}>
+          {option.label}
+        </Pill>
+      ))}
+    </div>
+  );
+}
+
+function Pill({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`flex h-8 cursor-pointer items-center rounded-full px-2 text-meta whitespace-nowrap text-text-primary ring-1 ${selected ? "ring-text-primary" : "ring-line hover:ring-text-muted"} ${focusRing}`}
+    >
+      {children}
+    </button>
   );
 }
 

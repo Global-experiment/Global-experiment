@@ -31,8 +31,8 @@ export interface PromptInput {
   expertise: readonly { code: string; label: string }[];
   /** The submission text, personal details already removed. */
   text: string;
-  /** The labels of the types the visitor picked. */
-  pickedTypes: readonly string[];
+  /** The labels of the record's types: the visitor's picks until an admin changes them (OPS-20/21). */
+  recordTypes: readonly string[];
   sourcePath: string | null;
   locale: string | null;
 }
@@ -55,7 +55,7 @@ export function buildPrompt(input: PromptInput): { system: string; user: string 
   }
   const context = [
     `Sent as: ${kindName}`,
-    `Visitor's picks: ${input.pickedTypes.length > 0 ? input.pickedTypes.join(", ") : "none"}`,
+    `${kindName} types: ${input.recordTypes.length > 0 ? input.recordTypes.join(", ") : "none"}`,
     `Source page: ${input.sourcePath ?? "unknown"}`,
     `Locale: ${input.locale ?? "unknown"}`,
   ];
