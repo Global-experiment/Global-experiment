@@ -97,7 +97,9 @@ test("the menu lists Feedbacks and issues after Home, with the lightbulb, and hi
   await expect(nav.getByRole("link").nth(1)).toHaveText("Feedbacks and issues");
   const row = nav.getByRole("link", { name: "Feedbacks and issues" });
   await expect(row).toHaveAttribute("aria-current", "page");
-  await expect(row.locator("svg[data-icon]")).toHaveAttribute("data-icon", "lightbulb");
+  // The selected row shows the lightbulb's filled form (OPS-165); the others stay outlined.
+  await expect(row.locator("svg[data-icon]")).toHaveAttribute("data-icon", "lightbulb_filled");
+  await expect(nav.getByRole("link", { name: "Home" }).locator("svg[data-icon]")).toHaveAttribute("data-icon", "home");
 });
 
 test("the list (p8): title, New submission, the tabs, search, sort and filters, the columns", async () => {
