@@ -9,7 +9,7 @@ const scored = (before: number | null, after: number): HistoryItem => ({
   kind: "event",
   action: "updated",
   occurredAt: "2026-12-01T10:00:00.000Z",
-  actor: { type: "admin", label: "Rootadmin" },
+  actor: { type: "admin", label: "Rootadmin", picture: null },
   changes: [{ field: "significanceScore", label: "Significance score", kind: "number", before, after }],
   meta: {},
 });

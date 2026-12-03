@@ -368,6 +368,8 @@ test("Permissions (p17): Candide's field order, a name made from service / accou
 });
 
 test("Profile settings (p18): display name, description, expertise, appearance (saved and applied), time zone, picture, Account ID read-only", async () => {
+  // Every setting, then the photo in History too (OPS-166): longer than one page.
+  test.setTimeout(120_000);
   await page.goto("/admin/profile");
   await expect(page.getByRole("heading", { name: "Profile settings" })).toBeVisible();
   await expect(page.locator("[data-record-main]")).toContainText(/GE-\d{6}/);
@@ -418,6 +420,23 @@ test("Profile settings (p18): display name, description, expertise, appearance (
   await expect(page.locator("#admin-sidebar").getByRole("button", { name: "Sign out", exact: true })).toHaveCount(0);
   await bothThemes("sidebar-photo-collapsed");
   await page.getByRole("button", { name: "Expand menu" }).click();
+
+  // History shows the photo too, to every admin (OPS-166): a 16px disc, 8px before the name, centred on its line (Master-modal.pdf).
+  await page.goto("/admin/history");
+  const event = page
+    .locator("[data-history-item]")
+    .filter({ has: page.locator("img") })
+    .first();
+  const photo = event.locator("img").first();
+  await expect(photo).toHaveAttribute("src", /\/api\/admin\/accounts\/[0-9a-f-]{36}\/picture\?v=[0-9a-f]{12}$/);
+  await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  const disc = (await photo.boundingBox())!;
+  const name = (await event.locator("span.font-bold").first().boundingBox())!;
+  expect([disc.width, disc.height]).toEqual([16, 16]);
+  expect(Math.round(name.x - (disc.x + disc.width))).toBe(8);
+  expect(Math.abs(disc.y + disc.height / 2 - (name.y + name.height / 2))).toBeLessThanOrEqual(1.5);
+  await bothThemes("history-photo");
+  await page.goto("/admin/profile");
 
   // Back to the defaults (the display name renames the owner's permissions back too).
   await page.getByLabel("Display name").fill("");

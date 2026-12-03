@@ -7,7 +7,7 @@ import { formatDecimal } from "@/shared/format/numbers";
 import { Timestamp, useViewerTimeZone } from "@/shared/format/Timestamp";
 import { adminApi, AdminApiError } from "../api/client";
 import type { HistoryChange, HistoryFieldKind, HistoryItem, HistoryValue } from "../api/types";
-import { AccountAvatar } from "../ui/AccountAvatar";
+import { AccountAvatar, accountPictureUrl } from "../ui/AccountAvatar";
 import { AdminIcon, type AdminIconName } from "../ui/adminIcons";
 import { AdminButton, focusRing } from "../ui/controls";
 import { anonymousPostSentence, historyHeadline, historyPageHeadline, isEmptyValue, PRIVATE_NOTE_TEXT, relationDiff, shortUrl } from "./historyText";
@@ -390,7 +390,15 @@ export function HistoryEvent({
     <li data-history-item={item.action} className={`border-b border-line px-2 ${oneLine ? "py-2" : "pt-2 pb-3"}`}>
       {/* A div, not a p: the event's ⋮ menu (a popover) sits in this line. */}
       <div className="flex items-start gap-2 text-meta">
-        {anonymous ? null : <AccountAvatar name={item.actor.label} size={16} className="mt-px" />}
+        {anonymous ? null : (
+          <AccountAvatar
+            name={item.actor.label}
+            picture={item.actor.picture ? accountPictureUrl(item.actor.picture.accountId, item.actor.picture.version) : null}
+            size={16}
+            // Centred on the 14px line of the name (Master-modal.pdf): the 16px disc starts 1px above it.
+            className="-mt-px"
+          />
+        )}
         <span className="min-w-0 flex-1">
           {anonymous ? (
             // A visitor's submission: no name, no avatar (OPS-84); the History page still links the record.
