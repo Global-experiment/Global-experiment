@@ -42,7 +42,18 @@ const COLUMNS: TableColumn<Submission>[] = [
   },
   { id: "status", label: "Status", icon: "select", width: 130, render: (row) => row.status?.label ?? "New" },
   { id: "kind", label: "Type", icon: "select", width: 110, render: (row) => KIND_LABEL[row.kind] },
-  { id: "type", label: "Feedback or issue type", icon: "select", width: 190, render: (row) => row.type?.label },
+  {
+    id: "type",
+    label: "Feedback or issue type",
+    icon: "select",
+    width: 190,
+    render: (row) =>
+      row.types.map((type) => (
+        <span key={type.key} className="block">
+          {type.label}
+        </span>
+      )),
+  },
   { id: "significance", label: "Significance score", icon: "tag", width: 150, render: (row) => formatScore(row.significanceScore) },
   {
     id: "submitted",

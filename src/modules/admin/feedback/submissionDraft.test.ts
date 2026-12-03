@@ -22,9 +22,7 @@ const submission = (extra: Partial<Submission> = {}): Submission => ({
   id: "11111111-1111-4111-8111-111111111111",
   number: 7,
   kind: "feedback",
-  submittedKind: "feedback",
   body: "Add a shortcut to search.",
-  pickedTypes: [],
   sourcePage: null,
   locale: null,
   submittedAt: "2026-11-30T10:00:00.000Z",
@@ -34,7 +32,10 @@ const submission = (extra: Partial<Submission> = {}): Submission => ({
   aiSignificanceScore: null,
   aiComment: null,
   aiNote: null,
-  type: { key: "enhancement", label: "Enhancement" },
+  types: [
+    { key: "feature_request", label: "Feature request" },
+    { key: "enhancement", label: "Enhancement" },
+  ],
   status: null,
   expertise: [{ id: "e1", name: "UX research" }],
   significanceScore: 8.2,
@@ -62,7 +63,7 @@ describe("a submission's draft", () => {
     const base = toDraft(submission());
     expect(base).toEqual({
       kind: "feedback",
-      typeKey: "enhancement",
+      typeKeys: ["feature_request", "enhancement"],
       statusKey: "",
       expertise: [{ id: "e1", label: "UX research" }],
       significanceScore: "8.2",
@@ -80,11 +81,18 @@ describe("a submission's draft", () => {
     expect(patchFor({ ...base, statusKey: "discarded" }, base)).toEqual({ statusKey: null });
   });
 
-  it("a new kind drops the type of the other kind, and sends both", () => {
+  it("sends the whole set of types when one is added or removed, not when only the order differs", () => {
+    const base = toDraft(submission());
+    expect(patchFor(base, { ...base, typeKeys: ["enhancement", "feature_request"] })).toEqual({});
+    expect(patchFor(base, { ...base, typeKeys: ["enhancement"] })).toEqual({ typeKeys: ["enhancement"] });
+    expect(patchFor(base, { ...base, typeKeys: [] })).toEqual({ typeKeys: [] });
+  });
+
+  it("a new kind drops the types of the other kind, and sends both", () => {
     const base = toDraft(submission());
     const issue = withKind(base, "issue", OPTIONS);
-    expect(issue).toMatchObject({ kind: "issue", typeKey: "" });
-    expect(patchFor(base, issue)).toEqual({ kind: "issue", typeKey: null });
+    expect(issue).toMatchObject({ kind: "issue", typeKeys: [] });
+    expect(patchFor(base, issue)).toEqual({ kind: "issue", typeKeys: [] });
     expect(withKind(base, "feedback", OPTIONS)).toBe(base);
   });
 

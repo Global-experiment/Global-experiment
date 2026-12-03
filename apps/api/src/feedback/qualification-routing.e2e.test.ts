@@ -52,8 +52,7 @@ describe("AI routing suggestion", () => {
     const fault = await s.sent({ message: "The donate button does nothing.", types: ["enhancement"] }, [{ reply: toIssue }]);
     const record = await s.get(fault.id);
     expect(record.qualification.advice).toBe("issue");
-    expect(record).toMatchObject({ kind: "feedback", submittedKind: "feedback", type: null, status: null });
-    expect(record.pickedTypes).toEqual([{ key: "enhancement", label: "Enhancement" }]);
+    expect(record).toMatchObject({ kind: "feedback", types: [{ key: "enhancement", label: "Enhancement" }], status: null });
     await s.owner.post(`/api/admin/feedback/${fault.id}/qualification/accept`, { suggestion: "advice" }).expect(400);
     // The admin still changes the kind by hand, as before.
     expect((await s.owner.patch(`/api/admin/feedback/${fault.id}`, { kind: "issue" }).expect(200)).body.kind).toBe("issue");

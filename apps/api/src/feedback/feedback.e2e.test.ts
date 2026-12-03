@@ -5,7 +5,7 @@ import { auditEvents } from "../audit/audit.schema.js";
 import { expertiseDomains, expertiseFields, expertiseItems } from "../expertise/expertise.schema.js";
 import { signedInAdmin, signedInAs, type SignedInAdmin } from "../testing/admin-session.js";
 import { createTestApp, TEST_ORIGIN, type TestApp } from "../testing/test-app.js";
-import { submissionExpertise, submissions, submissionTypeLinks } from "./feedback.schema.js";
+import { submissionAssignedTypes, submissionExpertise, submissions, submissionTypeLinks } from "./feedback.schema.js";
 import { FIXTURE_PASS_TOKEN, FIXTURE_SITE_KEY } from "./turnstile.service.js";
 
 /**
@@ -92,16 +92,15 @@ describe("feedbacks and issues", () => {
       const saved = await latest();
       expect(saved).toMatchObject({
         kind: "feedback",
-        submittedKind: "feedback",
         body: "The Treasury filters could remember the year.",
-        pickedTypes: [
+        // The visitor's picks are the record's types (OPS-20/21).
+        types: [
           { key: "enhancement", label: "Enhancement" },
           { key: "ux_friction", label: "UX friction" },
         ],
         sourcePage: "/treasury?year=2026",
         locale: "en-GB",
         status: null,
-        type: null,
         significanceScore: null,
         botScore: null,
         aiSignificanceScore: null,
@@ -111,6 +110,28 @@ describe("feedbacks and issues", () => {
       expect(saved.number).toBeGreaterThan(0);
       const [created] = await feed(saved.id);
       expect(created).toMatchObject({ action: "created", actor: { type: "automation", label: "Public form" }, meta: { label: `#${saved.number} · Feedback` } });
+      // The starting values: later changes show as ordinary History changes.
+      expect(created!.changes).toEqual([
+        expect.objectContaining({ field: "kind", before: null, after: { key: "feedback", label: "Feedback" } }),
+        expect.objectContaining({
+          field: "type",
+          before: null,
+          after: [
+            { id: "enhancement", label: "Enhancement" },
+            { id: "ux_friction", label: "UX friction" },
+          ],
+        }),
+      ]);
+    });
+
+    it("records only the Type when the visitor picked no type", async () => {
+      await publicClient(t)
+        .submit(feedback({ kind: "issue", types: [] }))
+        .expect(201);
+      const saved = await latest();
+      expect(saved).toMatchObject({ kind: "issue", types: [] });
+      const [created] = await feed(saved.id);
+      expect(created!.changes.map((change) => change.field)).toEqual(["kind"]);
     });
 
     it("trims the text, keeps 5,000 characters and refuses more", async () => {
@@ -139,7 +160,7 @@ describe("feedbacks and issues", () => {
       await publicClient(t)
         .submit(feedback({ kind: "issue", types: ["crash", "security_vulnerability"] }))
         .expect(201);
-      expect((await latest()).pickedTypes.map((type: { key: string }) => type.key)).toEqual(["crash", "security_vulnerability"]);
+      expect((await latest()).types.map((type: { key: string }) => type.key)).toEqual(["crash", "security_vulnerability"]);
     });
 
     it("drops a source page the site wouldn't keep, and refuses unknown fields and shapes", async () => {
@@ -191,7 +212,7 @@ describe("feedbacks and issues", () => {
       await publicClient(t).submit(feedback()).expect(201);
     });
 
-    it("keeps the visitor's picks tied to the kind they chose, in the database itself", async () => {
+    it("keeps the picks and the record's types tied to their kind, in the database itself", async () => {
       // A fixed past time: the database's now() has microseconds and the API's clock milliseconds, so in the same
       // millisecond this row would otherwise sort newer than the submissions the admin tests send next.
       const [row] = await t.db
@@ -210,6 +231,19 @@ describe("feedbacks and issues", () => {
       await t.db.insert(submissionTypeLinks).values({ submissionId: row!.id, kind: "feedback", typeKey: "praise" });
       await refusedBy(t.db.delete(submissions).where(eq(submissions.id, row!.id)), "submission_type_links_submission_fk");
       await t.db.delete(submissionTypeLinks).where(eq(submissionTypeLinks.submissionId, row!.id));
+      // The record's types (OPS-20/21): only of the submission's current kind, so a new kind can't keep old ones.
+      await refusedBy(
+        t.db.insert(submissionAssignedTypes).values({ submissionId: row!.id, kind: "feedback", typeKey: "crash" }),
+        "submission_assigned_types_type_fk",
+      );
+      await refusedBy(
+        t.db.insert(submissionAssignedTypes).values({ submissionId: row!.id, kind: "issue", typeKey: "crash" }),
+        "submission_assigned_types_submission_fk",
+      );
+      await t.db.insert(submissionAssignedTypes).values({ submissionId: row!.id, kind: "feedback", typeKey: "praise" });
+      await refusedBy(t.db.update(submissions).set({ kind: "issue" }).where(eq(submissions.id, row!.id)), "submission_assigned_types_submission_fk");
+      await refusedBy(t.db.delete(submissions).where(eq(submissions.id, row!.id)), "submission_assigned_types_submission_fk");
+      await t.db.delete(submissionAssignedTypes).where(eq(submissionAssignedTypes.submissionId, row!.id));
       await t.db.insert(submissionExpertise).values({ submissionId: row!.id, expertiseId: expertise[0]!.id });
       await refusedBy(t.db.delete(submissions).where(eq(submissions.id, row!.id)), "submission_expertise_submission_id_submissions_id_fk");
       await t.db.delete(submissionExpertise).where(eq(submissionExpertise.submissionId, row!.id));
@@ -265,7 +299,7 @@ describe("feedbacks and issues", () => {
       const updated = (
         await owner
           .patch(`/api/admin/feedback/${item.id}`, {
-            typeKey: "feature_request",
+            typeKeys: ["feature_request", "enhancement"],
             statusKey: "roadmap_item",
             expertiseIds: [expertise[1]!.id, expertise[0]!.id],
             significanceScore: "8.2",
@@ -274,7 +308,10 @@ describe("feedbacks and issues", () => {
           .expect(200)
       ).body;
       expect(updated).toMatchObject({
-        type: { key: "feature_request", label: "Feature request" },
+        types: [
+          { key: "feature_request", label: "Feature request" },
+          { key: "enhancement", label: "Enhancement" },
+        ],
         status: { key: "roadmap_item", label: "Roadmap item" },
         expertise: [expertise[1], expertise[0]],
         significanceScore: 8.2,
@@ -300,7 +337,9 @@ describe("feedbacks and issues", () => {
       }
       await owner.patch(`/api/admin/feedback/${item.id}`, { significanceScore: "10.0" }).expect(200);
       await owner.patch(`/api/admin/feedback/${item.id}`, { significanceScore: 0 }).expect(200);
-      await owner.patch(`/api/admin/feedback/${item.id}`, { typeKey: "crash" }).expect(400);
+      await owner.patch(`/api/admin/feedback/${item.id}`, { typeKeys: ["crash"] }).expect(400);
+      await owner.patch(`/api/admin/feedback/${item.id}`, { typeKeys: ["praise", "praise"] }).expect(400);
+      await owner.patch(`/api/admin/feedback/${item.id}`, { typeKey: "praise" }).expect(400);
       await owner.patch(`/api/admin/feedback/${item.id}`, { statusKey: "archived" }).expect(400);
       await owner.patch(`/api/admin/feedback/${item.id}`, { expertiseIds: expertise.map((entry) => entry.id) }).expect(400);
       await owner.patch(`/api/admin/feedback/${item.id}`, { expertiseIds: ["00000000-0000-4000-8000-0000000000ff"] }).expect(400);
@@ -308,13 +347,20 @@ describe("feedbacks and issues", () => {
       await owner.patch(`/api/admin/feedback/${item.id}`, { body: "Rewritten" }).expect(400);
     });
 
-    it("reclassifies: a new kind drops the old kind's type; what the visitor sent stays", async () => {
+    it("reclassifies: a new kind drops the old kind's types, and History keeps them", async () => {
       const moved = (await owner.patch(`/api/admin/feedback/${item.id}`, { kind: "issue" }).expect(200)).body;
-      expect(moved).toMatchObject({ kind: "issue", submittedKind: "feedback", type: null, pickedTypes: [{ key: "feature_request" }] });
+      expect(moved).toMatchObject({ kind: "issue", types: [] });
       const [event] = await feed(item.id);
       expect(event!.changes.map((change) => change.field)).toEqual(["kind", "type"]);
-      const typed = (await owner.patch(`/api/admin/feedback/${item.id}`, { kind: "feedback", typeKey: "praise" }).expect(200)).body;
-      expect(typed).toMatchObject({ kind: "feedback", type: { key: "praise" } });
+      expect(event!.changes.find((change) => change.field === "type")).toMatchObject({
+        before: [
+          { id: "feature_request", label: "Feature request" },
+          { id: "enhancement", label: "Enhancement" },
+        ],
+        after: [],
+      });
+      const typed = (await owner.patch(`/api/admin/feedback/${item.id}`, { kind: "feedback", typeKeys: ["praise"] }).expect(200)).body;
+      expect(typed).toMatchObject({ kind: "feedback", types: [{ key: "praise", label: "Praise" }] });
     });
 
     it("filters by status (none = new), type and expertise", async () => {
@@ -324,6 +370,10 @@ describe("feedbacks and issues", () => {
       expect(await ids("filter=status:is_empty&pageSize=100")).not.toContain(item.id);
       expect(await ids("filter=status:is_empty&pageSize=100")).toContain(issue.id);
       expect(await ids("filter=type:is:praise")).toEqual([item.id]);
+      expect(await ids("filter=type:is:functional_bug")).toEqual([issue.id]);
+      expect(await ids("filter=type:is_not:praise&pageSize=100")).not.toContain(item.id);
+      expect(await ids("filter=type:is_not:praise&pageSize=100")).toContain(issue.id);
+      expect(await ids("filter=type:is_empty&pageSize=100")).not.toContain(issue.id);
       expect(await ids(`filter=expertise:is:${expertise[0]!.id}`)).toEqual([item.id]);
       expect(await ids(`filter=expertise:is:${expertise[5]!.id}`)).toEqual([]);
     });

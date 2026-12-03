@@ -6,8 +6,8 @@ import { Suggestion } from "./QualificationParts";
 
 /**
  * The AI qualification's routing suggestion (ADR 025): keep, move to feedback, move to issue, or discard (with the
- * reason). Read-only (client, 2026-12-03): nothing applies it; the admin changes the kind by hand, and "Sent as"
- * always shows what the visitor chose. One block of its own: removing the suggestion removes this file, its line in
+ * reason). Read-only (client, 2026-12-03): nothing applies it; the admin changes the kind by hand, and History
+ * keeps what the visitor chose. One block of its own: removing the suggestion removes this file, its line in
  * FeedbackRecord and its column and filter in FeedbackList.
  */
 

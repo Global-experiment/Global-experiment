@@ -1,0 +1,1 @@
+ALTER TABLE "submissions" ADD CONSTRAINT "submissions_id_kind_unique" UNIQUE("id","kind");

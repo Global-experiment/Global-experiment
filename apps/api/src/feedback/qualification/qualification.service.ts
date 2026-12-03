@@ -264,7 +264,7 @@ export class QualificationService implements OnModuleInit, OnApplicationBootstra
         types,
         expertise,
         text: stripPersonalDetails(submission.body),
-        pickedTypes: submission.pickedTypes.map((type) => type.label),
+        recordTypes: submission.types.map((type) => type.label),
         sourcePath: sourcePath(submission.sourcePage),
         locale: submission.locale,
       });

@@ -38,8 +38,8 @@ describe("AI qualification", () => {
       // The client removed the AI note: the column stays, unused.
       aiNote: null,
       botScore: null,
-      // The admin's own fields are untouched.
-      type: null,
+      // The record's own fields: the visitor's picks, nothing set by the AI.
+      types: [{ key: "enhancement", label: "Enhancement" }],
       status: null,
       significanceScore: null,
       expertise: [],
@@ -101,7 +101,7 @@ describe("AI qualification", () => {
     const [sent] = s.fake.requests;
     expect(sent!.user).toContain("Write to [email removed] or call [phone removed]. Seen on 2026-12-02.");
     expect(sent!.user).not.toMatch(/jane|example\.org|123 45 67|newsletter|year=/);
-    expect(sent!.user).toContain("Sent as: Issue\nVisitor's picks: Functional bug\nSource page: /treasury\nLocale: de-CH");
+    expect(sent!.user).toContain("Sent as: Issue\nIssue types: Functional bug\nSource page: /treasury\nLocale: de-CH");
     // The stored text is the visitor's, unchanged; the expertise is sent coded (no ids leave).
     expect((await s.get(id)).body).toContain("jane.doe@example.org");
     expect(sent!.system).toContain("- E1: Technology › Interfaces › Accessibility");
@@ -138,7 +138,7 @@ describe("AI qualification", () => {
 
   it("never changes what the visitor sent or what an admin set", async () => {
     const { id } = await s.sent({ kind: "issue", types: ["functional_bug", "crash"], message: "The menu crashes.", sourcePage: "/treasury", locale: "fr-CH" });
-    const own = { typeKey: "crash", statusKey: "roadmap_item", significanceScore: 3.2, decisionComment: "Seen.", expertiseIds: [s.expertise[4]!.id] };
+    const own = { typeKeys: ["crash"], statusKey: "roadmap_item", significanceScore: 3.2, decisionComment: "Seen.", expertiseIds: [s.expertise[4]!.id] };
     await s.owner.patch(`/api/admin/feedback/${id}`, own).expect(200);
     const before = await s.get(id);
     // A new run that disagrees on everything: another kind, a high score, other expertise.
@@ -150,30 +150,14 @@ describe("AI qualification", () => {
     const after = await s.get(id);
     expect(after.qualification).toMatchObject({ status: "done", run: 2, advice: "feedback" });
     const kept = (record: Record<string, unknown>) => {
-      const {
-        kind,
-        submittedKind,
-        body,
-        pickedTypes,
-        sourcePage,
-        locale,
-        submittedAt,
-        type,
-        status,
-        significanceScore,
-        decisionComment,
-        expertise,
-        updatedAt,
-      } = record;
+      const { kind, body, sourcePage, locale, submittedAt, types, status, significanceScore, decisionComment, expertise, updatedAt } = record;
       return {
         kind,
-        submittedKind,
         body,
-        pickedTypes,
         sourcePage,
         locale,
         submittedAt,
-        type,
+        types,
         status,
         significanceScore,
         decisionComment,

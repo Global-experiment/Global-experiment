@@ -21,7 +21,7 @@ import {
   submissionQualifications,
   submissions,
   submissionStatuses,
-  submissionTypeLinks,
+  submissionAssignedTypes,
   submissionTypes,
   type DiscardReason,
   type QualificationAdvice,
@@ -62,7 +62,7 @@ export class FeedbackRepository {
     };
   }
 
-  /** A new submission and the visitor's picks (in the caller's transaction). */
+  /** A new submission, its types filled from the visitor's picks (in the caller's transaction; OPS-20/21). */
   async create(
     tx: Executor,
     input: { kind: SubmissionKind; body: string; types: string[]; sourcePage: string | null; locale: string | null; at: Date },
@@ -80,9 +80,7 @@ export class FeedbackRepository {
         updatedAt: input.at,
       })
       .returning();
-    if (input.types.length > 0) {
-      await tx.insert(submissionTypeLinks).values(input.types.map((typeKey) => ({ submissionId: row!.id, kind: input.kind, typeKey })));
-    }
+    await this.setTypes(tx, row!.id, input.kind, input.types);
     return row!;
   }
 
@@ -135,7 +133,13 @@ export class FeedbackRepository {
         ),
       );
     }
-    const column = { status: submissions.statusKey, type: submissions.typeKey } as const;
+    const typed = (typeKey?: string) =>
+      exists(
+        this.db
+          .select({ one: sql`1` })
+          .from(submissionAssignedTypes)
+          .where(and(eq(submissionAssignedTypes.submissionId, submissions.id), typeKey ? eq(submissionAssignedTypes.typeKey, typeKey) : undefined)),
+      );
     for (const filter of query.filters) {
       const value = typeof filter.value === "string" ? filter.value : "";
       if (filter.field === "kind") conditions.push(eq(submissions.kind, value));
@@ -163,8 +167,13 @@ export class FeedbackRepository {
               ),
           );
         conditions.push(filter.operator === "is" ? suggested(value) : not(suggested()));
-      } else if (filter.field === "status" || filter.field === "type") {
-        const target = column[filter.field];
+      } else if (filter.field === "type") {
+        // Several types per submission (OPS-20/21): "is" = has it, "is not" = doesn't have it.
+        if (filter.operator === "is") conditions.push(typed(value));
+        else if (filter.operator === "is_not") conditions.push(not(typed(value)));
+        else if (filter.operator === "is_empty") conditions.push(not(typed()));
+      } else if (filter.field === "status") {
+        const target = submissions.statusKey;
         if (filter.operator === "is") conditions.push(eq(target, value));
         else if (filter.operator === "is_not") conditions.push(or(isNull(target), not(eq(target, value))));
         else if (filter.operator === "is_empty") conditions.push(isNull(target));
@@ -176,15 +185,15 @@ export class FeedbackRepository {
   /** The labels and links of a page of rows: three queries per page, never one per row. */
   private async hydrate(rows: Row[], db: Executor = this.db): Promise<SubmissionDto[]> {
     const ids = rows.map((row) => row.id);
-    const [options, picks, expertise, qualifications, suggested] = await Promise.all([
+    const [options, assigned, expertise, qualifications, suggested] = await Promise.all([
       this.options(db),
       ids.length === 0
         ? []
         : db
-            .select({ submissionId: submissionTypeLinks.submissionId, key: submissionTypes.key, label: submissionTypes.label })
-            .from(submissionTypeLinks)
-            .innerJoin(submissionTypes, eq(submissionTypes.key, submissionTypeLinks.typeKey))
-            .where(inArray(submissionTypeLinks.submissionId, ids))
+            .select({ submissionId: submissionAssignedTypes.submissionId, key: submissionTypes.key, label: submissionTypes.label })
+            .from(submissionAssignedTypes)
+            .innerJoin(submissionTypes, and(eq(submissionTypes.key, submissionAssignedTypes.typeKey), eq(submissionTypes.kind, submissionAssignedTypes.kind)))
+            .where(inArray(submissionAssignedTypes.submissionId, ids))
             .orderBy(asc(submissionTypes.sortOrder)),
       ids.length === 0
         ? []
@@ -222,7 +231,7 @@ export class FeedbackRepository {
       for (const { submissionId, ...item } of list) map.set(submissionId, [...(map.get(submissionId) ?? []), item as Item]);
       return map;
     };
-    const picked = group<VocabularyEntry>(picks);
+    const typed = group<VocabularyEntry>(assigned);
     const routed = group<SubmissionExpertiseDto>(expertise);
     const suggestedExpertise = group<SubmissionQualificationDto["expertise"][number]>(suggested);
     const qualificationOf = new Map(qualifications.map((row) => [row.submissionId, row]));
@@ -231,9 +240,7 @@ export class FeedbackRepository {
       id: row.id,
       number: row.submissionNumber,
       kind: row.kind as SubmissionKind,
-      submittedKind: row.submittedKind as SubmissionKind,
       body: row.body,
-      pickedTypes: picked.get(row.id) ?? [],
       sourcePage: row.sourcePage,
       locale: row.locale,
       submittedAt: row.submittedAt.toISOString(),
@@ -243,7 +250,7 @@ export class FeedbackRepository {
       aiSignificanceScore: row.aiSignificanceScore,
       aiComment: row.aiComment,
       aiNote: row.aiNote,
-      type: label(options.types, row.typeKey),
+      types: typed.get(row.id) ?? [],
       status: label(options.statuses, row.statusKey),
       expertise: routed.get(row.id) ?? [],
       significanceScore: row.significanceScore,
@@ -276,6 +283,14 @@ export class FeedbackRepository {
       expertise,
       significanceLevel: levelName(submission.kind as SubmissionKind, submission.aiSignificanceScore),
     };
+  }
+
+  /** The record's types (OPS-20/21). The kind must be the submission's at that point: the database refuses others. */
+  async setTypes(tx: Executor, id: string, kind: SubmissionKind, typeKeys: readonly string[]): Promise<void> {
+    await tx.delete(submissionAssignedTypes).where(eq(submissionAssignedTypes.submissionId, id));
+    if (typeKeys.length > 0) {
+      await tx.insert(submissionAssignedTypes).values(typeKeys.map((typeKey) => ({ submissionId: id, kind, typeKey })));
+    }
   }
 
   async setExpertise(tx: Executor, id: string, expertiseIds: readonly string[]): Promise<void> {

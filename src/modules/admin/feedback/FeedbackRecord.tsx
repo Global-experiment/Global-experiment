@@ -12,7 +12,7 @@ import { RecordPage } from "../record/RecordPage";
 import { useCan } from "../session";
 import { AdminButton, focusRing, StatusMessage } from "../ui/controls";
 import { useFieldValidation } from "../ui/fieldValidation";
-import { AutoGrowTextarea, invalidProps, Pills, PropertyRow, ReadOnlyText, ReadOnlyValue, RecordDivider, recordInput } from "../ui/RecordForm";
+import { AutoGrowTextarea, invalidProps, MultiPills, Pills, PropertyRow, ReadOnlyText, ReadOnlyValue, RecordDivider, recordInput } from "../ui/RecordForm";
 import { useToast } from "../ui/Toast";
 import { AiRouting } from "./AiRouting";
 import { QualificationStatus, Suggestion } from "./QualificationParts";
@@ -200,9 +200,6 @@ export function FeedbackRecord({ id }: { id: string }) {
           <Timestamp value={loaded.submittedAt} format="full" />
         </ReadOnlyValue>
       </PropertyRow>
-      <PropertyRow icon="select" label="Sent as">
-        <ReadOnlyValue>{[KIND_LABEL[loaded.submittedKind], ...loaded.pickedTypes.map((type) => type.label)].join(" · ")}</ReadOnlyValue>
-      </PropertyRow>
 
       <RecordDivider />
 
@@ -215,7 +212,7 @@ export function FeedbackRecord({ id }: { id: string }) {
         />
       </PropertyRow>
       <PropertyRow icon="select" label={`${kindLabel} type`}>
-        <Pills label={`${kindLabel} type`} allowEmpty options={typeOptions} value={draft.typeKey} onChange={(value) => set("typeKey", value)} />
+        <MultiPills label={`${kindLabel} type`} options={typeOptions} values={draft.typeKeys} onChange={(values) => set("typeKeys", values)} />
       </PropertyRow>
       <PropertyRow icon="arrow_outward" label="Expertise">
         <ExpertiseField selected={draft.expertise} onChange={(next) => set("expertise", next)} limitMessage={LIMIT_HINTS.submissionExpertise} />
