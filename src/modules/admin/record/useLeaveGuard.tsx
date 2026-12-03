@@ -2,11 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { AdminButton } from "../ui/controls";
+import { PanelButton } from "../ui/RecordForm";
 import { Modal } from "../ui/Modal";
 
-export const LEAVE_TITLE = "Unsaved changes";
-export const LEAVE_MESSAGE = "You have changes that aren't submitted. What do you want to do?";
+export const LEAVE_TITLE = "Leave without submitting?";
+export const LEAVE_MESSAGE = "Your changes haven’t been submitted. Submit them before leaving, or discard them.";
 
 /** What the prompt can do with the changes. */
 export interface LeaveActions {
@@ -19,8 +19,8 @@ export interface LeaveActions {
 /**
  * No autosave (client, 2026-10-21): while a page has unsubmitted changes,
  * leaving asks first (OPS-145). Following a link in the admin (the menu,
- * Back, a linked record) opens a modal: Submit changes (primary), Discard
- * changes, or Stay. Closing or reloading the tab gets the browser's own
+ * Back, a linked record) opens a modal (Master-modal.pdf): ✕ (or Esc) stays
+ * on the page, Discard changes, or Submit changes. Closing or reloading the tab gets the browser's own
  * prompt, the only one browsers allow there. `release()` lets the page
  * navigate after a successful submit; render `prompt` once on the page.
  */
@@ -79,18 +79,13 @@ export function useLeaveGuard(dirty: boolean, actions?: LeaveActions): { release
 
   const prompt =
     target !== null ? (
-      <Modal title={LEAVE_TITLE} description={messageId} onClose={() => setTarget(null)}>
-        <p id={messageId} className="mt-2 text-text-muted">
+      <Modal title={LEAVE_TITLE} description={messageId} size="compact" closeButton onClose={() => setTarget(null)}>
+        <p id={messageId} className="mt-2">
           {LEAVE_MESSAGE}
         </p>
-        <div data-leave-actions className="mt-3 flex flex-wrap justify-end gap-2">
-          {actions ? (
-            <AdminButton primary icon="check_circle" disabled={submitting} onClick={() => void submitAndLeave(target)}>
-              {submitting ? "Submitting…" : "Submit changes"}
-            </AdminButton>
-          ) : null}
-          <AdminButton
-            icon="restart_alt"
+        <div data-leave-actions className={`mt-3 grid gap-2 ${actions ? "grid-cols-2" : ""}`}>
+          <PanelButton
+            icon="release_alert"
             disabled={submitting}
             onClick={() => {
               actions?.discard();
@@ -98,10 +93,12 @@ export function useLeaveGuard(dirty: boolean, actions?: LeaveActions): { release
             }}
           >
             Discard changes
-          </AdminButton>
-          <AdminButton disabled={submitting} onClick={() => setTarget(null)}>
-            Stay
-          </AdminButton>
+          </PanelButton>
+          {actions ? (
+            <PanelButton data-autofocus icon="check_circle" disabled={submitting} onClick={() => void submitAndLeave(target)}>
+              {submitting ? "Submitting…" : "Submit changes"}
+            </PanelButton>
+          ) : null}
         </div>
       </Modal>
     ) : null;

@@ -25,7 +25,7 @@ mkdirSync(SHOTS, { recursive: true });
 const FRAME = { width: 1440, height: 920 };
 /** Sessions the other admin suites saved (same owner, same API), freshest first: logins are rate-limited. */
 const SAVED_SESSIONS = ["admin-treasury", "admin-figma", "admin-table", "admin-directory-v2", "admin"].map((name) => `test-results/.auth/${name}.json`);
-const LEAVE_MESSAGE = "You have changes that aren't submitted. What do you want to do?";
+const LEAVE_MESSAGE = "Your changes haven’t been submitted. Submit them before leaving, or discard them.";
 /** The owner as the history names them (no display name: the email's local part). */
 const ACTOR = E2E_ADMIN.email.split("@")[0]!;
 
@@ -185,28 +185,38 @@ test("added and cleared fields; one-field headlines", async () => {
   await expect(cleared).toContainText("Not set");
 });
 
-test("no autosave: leaving with changes opens the unsaved-changes modal (OPS-145): Stay, Discard changes or Submit changes", async () => {
+test("no autosave: leaving with changes opens the unsaved-changes modal (OPS-145, Master-modal.pdf): ✕ or Esc stays, Discard changes or Submit changes", async () => {
   await openPerson("Dana Detailed");
   await page.getByLabel("Name", { exact: true }).fill("Not saved");
-  const modal = page.getByRole("dialog", { name: "Unsaved changes" });
+  const modal = page.getByRole("dialog", { name: "Leave without submitting?" });
 
-  // Stay: the modal closes, the edit is still there, nothing navigated.
+  // ✕ stays: the modal closes, the edit is still there, nothing navigated.
   await page.locator("#admin-sidebar").getByRole("link", { name: "Organizations" }).first().click();
   await expect(modal).toBeVisible();
   await expect(modal).toContainText(LEAVE_MESSAGE);
-  await expect(modal.getByRole("button")).toHaveText(["Submit changes", "Discard changes", "Stay"]);
-  // Submit changes is the primary action, and the one focused.
+  await expect(modal.getByRole("button")).toHaveText(["", "Discard changes", "Submit changes"]);
+  await expect(modal.getByRole("button").first()).toHaveAccessibleName("Close");
+  // Submit changes is the one focused; Tab stays inside the modal (the page behind is inert).
   await expect(modal.getByRole("button", { name: "Submit changes" })).toBeFocused();
-  await expect(modal.getByRole("button", { name: "Submit changes" })).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  await modal.getByRole("button", { name: "Stay" }).click();
+  for (const name of ["Close", "Discard changes", "Submit changes"]) {
+    await page.keyboard.press("Tab");
+    await expect(modal.getByRole("button", { name })).toBeFocused();
+  }
+  // And back: Shift+Tab from the first control wraps to the last.
+  for (const name of ["Discard changes", "Close", "Submit changes"]) {
+    await page.keyboard.press("Shift+Tab");
+    await expect(modal.getByRole("button", { name })).toBeFocused();
+  }
+  await modal.getByRole("button", { name: "Close" }).click();
   await expect(modal).toBeHidden();
   await expect(page).toHaveURL(/\/admin\/people\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Not saved");
-  // Esc is Stay too.
+  // Esc stays too, and the focus goes back to the link that asked.
   await page.getByRole("link", { name: "Back to People" }).click();
   await expect(modal).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
+  await expect(page.getByRole("link", { name: "Back to People" })).toBeFocused();
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Not saved");
 
   // Discard changes: leaves for the link's page without saving.

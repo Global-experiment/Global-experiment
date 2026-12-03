@@ -273,20 +273,22 @@ test("a record's history events have the ⋮ menu too (OPS-84): Report issue and
   await expect(menu).toBeHidden();
 });
 
-test("the unsaved-changes modal (OPS-145) on a submission: Stay, then Submit changes from the modal", async () => {
+test("the unsaved-changes modal (OPS-145) on a submission: ✕ stays, then Submit changes from the modal", async () => {
   await openSubmission(FEEDBACK_TEXT);
   await page.getByLabel("Decision comment").fill("Useful: keep for the roadmap review.");
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "History" }).click();
-  const modal = page.getByRole("dialog", { name: "Unsaved changes" });
+  const modal = page.getByRole("dialog", { name: "Leave without submitting?" });
   await expect(modal).toBeVisible();
-  await expect(modal.getByRole("button")).toHaveText(["Submit changes", "Discard changes", "Stay"]);
+  await expect(modal.getByRole("button")).toHaveText(["", "Discard changes", "Submit changes"]);
+  await expect(modal.locator("svg[data-icon]")).toHaveCount(3);
+  await expect(modal.getByRole("button", { name: "Discard changes" }).locator("svg")).toHaveAttribute("data-icon", "release_alert");
   await axe();
   await page.screenshot({ path: join(SHOTS, "feedback-unsaved-modal-1440-dark.png") });
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   await axe();
   await page.screenshot({ path: join(SHOTS, "feedback-unsaved-modal-1440-light.png") });
   await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
-  await modal.getByRole("button", { name: "Stay" }).click();
+  await modal.getByRole("button", { name: "Close" }).click();
   await expect(page).toHaveURL(/\/admin\/feedback\/[0-9a-f-]{36}$/);
 
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "History" }).click();
