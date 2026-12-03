@@ -173,6 +173,11 @@ test("the record (p9 Issue): what was sent, the qualification, where it came fro
   await expect(created.locator("[data-change=kind]")).toContainText("Issue");
   await expect(created.locator("[data-change=type]")).toContainText("Functional bug");
   await expect(field("Translation")).toContainText("—");
+  // Posted by a visitor (OPS-84): History names no one and draws no avatar.
+  const posted = page.locator("[data-history-scroll] [data-history-item=created]");
+  await expect(posted.locator("[data-anonymous-post]")).toHaveText("An anonymous issue was posted");
+  await expect(posted).not.toContainText("Public form");
+  await expect(posted.locator("[data-avatar-initial], img")).toHaveCount(0);
   await expect(field("Source page").getByRole("link")).toHaveAttribute("href", "/treasury");
   await expect(field("Locale")).toContainText("en-GB");
   await expect(field("Feedback issue ID")).toContainText(/^\s*Feedback issue ID\s*\d+\s*$/);
@@ -293,6 +298,10 @@ test("the unsaved-changes modal (OPS-145) on a submission: Stay, then Submit cha
   const subject = page.locator("[data-history-subject]").first();
   await expect(subject).toHaveText(/^#\d+ · Feedback$/);
   await expect(subject).toHaveAttribute("href", /^\/admin\/feedback\/[0-9a-f-]{36}$/);
+  // A visitor's submission is posted anonymously on the History page too (OPS-84), still linked to its record.
+  const posted = page.locator("[data-history-item=created] [data-anonymous-post]").first();
+  await expect(posted).toHaveText(/^An anonymous (feedback|issue) was posted: #\d+ · (Feedback|Issue)$/);
+  await expect(page.locator("[data-history-item=created]").first()).not.toContainText("Public form");
 });
 
 test("the AI qualification (ADR 025): suggestions next to the fields, Accept as the admin's edit, Re-run", async () => {

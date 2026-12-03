@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HistoryChange } from "../api/types";
-import { historyHeadline, relationDiff, shortUrl } from "./historyText";
+import { anonymousPostSentence, historyHeadline, relationDiff, shortUrl } from "./historyText";
 
 const text = (field: string, before: string | null, after: string | null, extra: Partial<HistoryChange> = {}): HistoryChange => ({
   field,
@@ -83,5 +83,17 @@ describe("history headlines (person-record prototype)", () => {
   it("URLs without their protocol", () => {
     expect(shortUrl("https://workana.com/")).toBe("workana.com");
     expect(shortUrl("http://stanley.example/about")).toBe("stanley.example/about");
+  });
+});
+
+describe("a visitor's submission (OPS-84)", () => {
+  it("is posted anonymously, as the kind it was sent as", () => {
+    expect(anonymousPostSentence({ action: "created", meta: { label: "#12 · Feedback" } }, "submission")).toBe("An anonymous feedback was posted");
+    expect(anonymousPostSentence({ action: "created", meta: { label: "#13 · Issue" } }, "submission")).toBe("An anonymous issue was posted");
+  });
+
+  it("leaves every other event, and other records' creation, to the actor's sentence", () => {
+    expect(anonymousPostSentence({ action: "updated", meta: { label: "#12 · Feedback" } }, "submission")).toBeNull();
+    expect(anonymousPostSentence({ action: "created", meta: { label: "PER-81 · Ada" } }, "person")).toBeNull();
   });
 });

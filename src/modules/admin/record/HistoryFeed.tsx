@@ -10,7 +10,7 @@ import type { HistoryChange, HistoryFieldKind, HistoryItem, HistoryValue } from 
 import { AccountAvatar } from "../ui/AccountAvatar";
 import { AdminIcon, type AdminIconName } from "../ui/adminIcons";
 import { AdminButton, focusRing } from "../ui/controls";
-import { historyHeadline, historyPageHeadline, isEmptyValue, PRIVATE_NOTE_TEXT, relationDiff, shortUrl } from "./historyText";
+import { anonymousPostSentence, historyHeadline, historyPageHeadline, isEmptyValue, PRIVATE_NOTE_TEXT, relationDiff, shortUrl } from "./historyText";
 
 const KIND_ICON: Record<HistoryFieldKind, AdminIconName> = {
   text: "title",
@@ -383,16 +383,27 @@ export function HistoryEvent({
   menu?: ReactNode;
 }) {
   const page = subject ? historyPageHeadline(item, entity) : null;
+  const anonymous = anonymousPostSentence(item, entity);
   const timeZone = useViewerTimeZone();
   const oneLine = item.action === "viewed" || item.action === "archived" || item.action === "restored";
   return (
     <li data-history-item={item.action} className={`border-b border-line px-2 ${oneLine ? "py-2" : "pt-2 pb-3"}`}>
       {/* A div, not a p: the event's ⋮ menu (a popover) sits in this line. */}
       <div className="flex items-start gap-2 text-meta">
-        <AccountAvatar name={item.actor.label} size={16} className="mt-px" />
+        {anonymous ? null : <AccountAvatar name={item.actor.label} size={16} className="mt-px" />}
         <span className="min-w-0 flex-1">
-          <span className="font-bold text-text-primary">{item.actor.label}</span>{" "}
-          {page ? (
+          {anonymous ? (
+            // A visitor's submission: no name, no avatar (OPS-84); the History page still links the record.
+            <span data-anonymous-post className="text-text-primary">
+              {anonymous}
+              {subject ? <>: {subject}</> : null}
+            </span>
+          ) : (
+            <>
+              <span className="font-bold text-text-primary">{item.actor.label}</span>{" "}
+            </>
+          )}
+          {anonymous ? null : page ? (
             <>
               <span className="text-text-muted">{page.before}</span> {subject}
               {page.after ? <span className="text-text-muted"> {page.after}</span> : null}
