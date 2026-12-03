@@ -75,6 +75,16 @@ export function grantedWhat(meta: HistoryItem["meta"] | undefined): { who: strin
 /** What an archived or restored file was (ADR 017): a supporting document or a profile picture. */
 const fileKind = (meta: HistoryItem["meta"] | undefined) => (meta?.file as { kind?: string } | undefined)?.kind;
 
+/**
+ * A submission's creation (OPS-84): it always comes from the website's public form, with no account behind it, so
+ * History names no one and draws no avatar: "An anonymous feedback was posted". The event's label, kept from that
+ * moment ("#12 · Feedback"), is the kind it was posted as. Null for every other event.
+ */
+export function anonymousPostSentence(item: Pick<HistoryItem, "action"> & { meta?: HistoryItem["meta"] }, entity: string): string | null {
+  if (entity !== "submission" || item.action !== "created") return null;
+  return `An anonymous ${/· Issue$/.test(String(item.meta?.label ?? "")) ? "issue" : "feedback"} was posted`;
+}
+
 /** The headline after the actor's name. `entity` names the record ("record", "entry"). */
 export function historyHeadline(item: Pick<HistoryItem, "action" | "changes"> & { meta?: HistoryItem["meta"] }, entity = "record"): string {
   switch (item.action) {
