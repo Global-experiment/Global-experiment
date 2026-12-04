@@ -97,11 +97,14 @@ test("Home's editor (p7): toolbar, panel and history; a published edit reaches v
   await expect(page).toHaveTitle("Home");
   await expect(page.getByRole("heading", { level: 1, name: "Home" })).toBeVisible();
   // p7's toolbar: undo, redo, heading, text, bulleted and numbered lists, link (and images).
-  expect(
-    await toolbar()
-      .getByRole("button")
-      .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
-  ).toEqual(["Undo", "Redo", expect.stringMatching(/^Heading/), "Text", "Bulleted list", "Numbered list", "Add link", "Add image"]);
+  // The editor and its toolbar render after the page: read the buttons once they're there.
+  await expect
+    .poll(() =>
+      toolbar()
+        .getByRole("button")
+        .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
+    )
+    .toEqual(["Undo", "Redo", expect.stringMatching(/^Heading/), "Text", "Bulleted list", "Numbered list", "Add link", "Add image"]);
   await expect(editor()).toContainText("A global platform for democratic participation");
   // The panel: Last publish, Created, Discard changes, Submit changes, then the History.
   await expect(panel().getByText("Last publish")).toBeVisible();
