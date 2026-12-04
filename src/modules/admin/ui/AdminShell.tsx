@@ -10,7 +10,7 @@ import { applyAppearance } from "@/shared/ui/appearance";
 import { activeModuleKey, ADMIN_MODULES, filterModules, modulesFor } from "../registry";
 import { AdminSessionProvider } from "../session";
 import { AccountAvatar, accountPictureUrl } from "./AccountAvatar";
-import { AdminIcon } from "./adminIcons";
+import { AdminIcon, FILLED_MENU_ICON } from "./adminIcons";
 import { focusRing, focusRingInset } from "./controls";
 import { rememberSidebar } from "./sidebarPrefs";
 import { useRememberAdminPage } from "../record/navigationMemory";
@@ -142,7 +142,7 @@ export function AdminShell({ admin, initialCollapsed = false, children }: { admi
                           title={collapsed ? item.label : undefined}
                           className={`flex h-8 items-center gap-1 rounded-control pr-1 text-body ${collapsed ? "pl-2" : "pl-1"} ${active ? "bg-surface-raised text-text-primary" : "text-text-muted hover:bg-surface-hover hover:text-text-primary"} ${paddingTransition} ${focusRingInset}`}
                         >
-                          <AdminIcon name={item.icon} />
+                          <AdminIcon name={active ? (FILLED_MENU_ICON[item.icon] ?? item.icon) : item.icon} />
                           <span className={collapsed ? "sr-only" : "truncate"}>{item.label}</span>
                         </Link>
                       </li>

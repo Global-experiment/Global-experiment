@@ -156,7 +156,7 @@ test.describe("signed in", () => {
       "rgb(31, 31, 31)",
       "rgb(255, 255, 255)",
     ]);
-    // The Desktop menu's glyphs, drawn by the one admin icon set.
+    // The Desktop menu's glyphs, drawn by the one admin icon set; the selected row (People) shows its filled form (OPS-165).
     const glyphs = await nav(page)
       .getByRole("link")
       .evaluateAll((links) => links.map((link) => link.querySelector("svg[data-icon]")?.getAttribute("data-icon")));
@@ -165,7 +165,7 @@ test.describe("signed in", () => {
       "lightbulb",
       "insert_drive_file",
       "toll",
-      "groups_2",
+      "groups_2_filled",
       "corporate_fare",
       "services",
       "lock",
@@ -246,6 +246,10 @@ test.describe("signed in", () => {
     // Destination names stay available through tooltips and screen readers.
     const people = nav(page).getByRole("link", { name: "People" });
     await expect(people).toHaveAttribute("title", "People");
+    // Collapsed too, the selected row's glyph is the filled one (OPS-165), the others outlined, all 16px.
+    await expect(people.locator("svg[data-icon]")).toHaveAttribute("data-icon", "groups_2_filled");
+    await expect(nav(page).getByRole("link", { name: "Home" }).locator("svg[data-icon]")).toHaveAttribute("data-icon", "home");
+    expect([(await box(people.locator("svg"))).width, (await box(people.locator("svg"))).height]).toEqual([16, 16]);
     await expect(people).toHaveAttribute("aria-current", "page");
     const home = await box(nav(page).getByRole("link", { name: "Home" }));
     const feedback = await box(nav(page).getByRole("link", { name: "Feedbacks and issues" }));
