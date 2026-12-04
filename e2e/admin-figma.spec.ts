@@ -453,6 +453,8 @@ test.describe("signed in", () => {
     await page.goto("/admin/people");
     await expect(page).toHaveTitle("People");
     await rows(page).first().locator("a").first().click();
+    // Until the record page replaces the list, the heading still reads "People".
+    await expect(page).toHaveURL(/\/admin\/people\/[0-9a-f-]{36}$/);
     // The record's heading is empty until it has loaded.
     await expect.poll(async () => (await page.getByRole("heading", { level: 1 }).innerText()).trim()).not.toBe("");
     const name = (await page.getByRole("heading", { level: 1 }).innerText()).trim();
@@ -681,7 +683,34 @@ test.describe("signed in", () => {
     near(pill.x + pill.width / 2, 240 + (FRAME.width - 240) / 2);
     near(FRAME.height - (pill.y + pill.height), 24);
     await page.getByLabel("Display name").fill("");
+    // The next tests start from the default name: wait for the reset to be saved.
+    const reset = page.waitForResponse((response) => response.url().endsWith("/api/admin/profile") && response.request().method() === "PATCH");
     await page.getByRole("button", { name: "Save changes" }).click();
+    expect((await reset).ok()).toBe(true);
+  });
+
+  test("right after a save, the form shows the saved values and keeps what's typed next", async ({ page }) => {
+    await page.goto("/admin/profile");
+    const field = page.getByLabel("Display name");
+    const save = page.getByRole("button", { name: "Save changes" });
+    const patched = () => page.waitForResponse((response) => response.url().endsWith("/api/admin/profile") && response.request().method() === "PATCH");
+    // A slow network: any profile read after the save arrives late.
+    await page.route("**/api/admin/profile", async (route) => {
+      if (route.request().method() === "GET") await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.continue();
+    });
+    await field.fill("Saved Name");
+    await save.click();
+    // The toast renders with the end of the save: read and type at once, before any late read could land.
+    await expect(page.getByRole("status").filter({ hasText: "Profile updated" })).toBeVisible();
+    expect(await field.inputValue()).toBe("Saved Name");
+    // Putting the old value back is a change to save, not a form with nothing to save.
+    await field.fill("");
+    await expect(save).toBeEnabled();
+    const reset = patched();
+    await save.click();
+    expect((await reset).ok()).toBe(true);
+    await expect(field).toHaveValue("");
   });
 
   test("display name: the generic profile picture follows it, case kept, in the menu and in Profile settings", async ({ page }) => {
