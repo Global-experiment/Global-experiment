@@ -342,6 +342,45 @@ describe("admin accounts", () => {
       expect((await owner.get("/api/admin/auth/session").expect(200)).body.admin.hasPicture).toBe(false);
     });
 
+    it("shows the picture in History and comments to every admin, the letter without one (OPS-166)", async () => {
+      const session = (await owner.get("/api/admin/auth/session").expect(200)).body.admin;
+      const person = (await owner.post("/api/admin/people", { name: "Pictured" }).expect(201)).body;
+      await owner.post(`/api/admin/history/person/${person.id}/comments`, { body: "Seen." }).expect(204);
+      const reader = await signedInAs(t, "admin");
+      type Actor = { label: string; picture: { accountId: string; version: string } | null };
+      const actors = async () => {
+        const feed = (await reader.get(`/api/admin/history/person/${person.id}`).expect(200)).body.items as { action: string; actor: Actor }[];
+        const list = (await reader.get("/api/admin/history?entityType=person&pageSize=200").expect(200)).body.items as {
+          action: string;
+          actor: Actor;
+          entity: { id: string };
+        }[];
+        return {
+          comment: feed.find((item) => item.action === "comment_added")!.actor,
+          created: feed.find((item) => item.action === "created")!.actor,
+          listed: list.find((item) => item.entity.id === person.id && item.action === "comment_added")!.actor,
+        };
+      };
+      // No picture yet: the letter avatar.
+      expect((await actors()).comment.picture).toBeNull();
+
+      await owner.upload("/api/admin/profile/picture", "file", PNG, "me.png").expect(201);
+      const first = await actors();
+      expect(first.comment.picture).toEqual({ accountId: session.id, version: expect.stringMatching(/^[0-9a-f]{12}$/) });
+      // The same on every event of that account, on the record and on the History page; another admin may load it.
+      expect(first.created.picture).toEqual(first.comment.picture);
+      expect(first.listed.picture).toEqual(first.comment.picture);
+      await reader.get(`/api/admin/accounts/${session.id}/picture?v=${first.comment.picture!.version}`).expect(200);
+
+      // A new picture is a new version; removed, the letter again.
+      await owner
+        .upload("/api/admin/profile/picture", "file", Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]), "new.jpg")
+        .expect(201);
+      expect((await actors()).comment.picture!.version).not.toBe(first.comment.picture!.version);
+      await owner.delete("/api/admin/profile/picture").expect(200);
+      expect((await actors()).comment.picture).toBeNull();
+    });
+
     it("archives a removed or replaced picture instead of deleting it (ADR 017); a previous picture can be used again", async () => {
       const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00]);
       await owner.upload("/api/admin/profile/picture", "file", PNG, "first.png").expect(201);

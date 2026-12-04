@@ -9,7 +9,7 @@ const deleted = (meta: HistoryItem["meta"]): HistoryItem => ({
   kind: "event",
   action: "deleted",
   occurredAt: "2026-10-30T10:00:00.000Z",
-  actor: { type: "admin", label: "Rootadmin" },
+  actor: { type: "admin", label: "Rootadmin", picture: null },
   changes: [],
   meta,
 });

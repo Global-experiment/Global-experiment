@@ -615,7 +615,8 @@ export interface HistoryItem {
   kind: "event" | "view";
   action: HistoryAction;
   occurredAt: string;
-  actor: { type: "admin" | "automation"; label: string };
+  /** `picture`: the account's profile picture (OPS-166); null: the letter avatar. */
+  actor: { type: "admin" | "automation"; label: string; picture: { accountId: string; version: string } | null };
   changes: HistoryChange[];
   meta: {
     label?: string;

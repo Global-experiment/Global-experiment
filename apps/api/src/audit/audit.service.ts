@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { AdminPrincipal } from "../auth/auth.service.js";
@@ -45,13 +46,27 @@ export function actorFor(admin: AdminPrincipal): AuditActor {
   return { type: "admin", id: admin.id, label: admin.displayName ?? admin.email.split("@")[0]!, role: admin.role };
 }
 
+/**
+ * An account's profile picture in History and comments (OPS-166): every signed-in admin may load it
+ * (GET /api/admin/accounts/:id/picture; client: "for now everything is public"). `version` changes with each new
+ * picture, so the browser asks again; it's a short hash, never the storage key itself.
+ */
+export interface ActorPicture {
+  accountId: string;
+  version: string;
+}
+
+export const pictureOf = (accountId: string | null, pictureKey: string | null): ActorPicture | null =>
+  accountId && pictureKey ? { accountId, version: createHash("sha256").update(pictureKey).digest("hex").slice(0, 12) } : null;
+
 export interface HistoryItemDto {
   /** "event:123" or "view:45" — stable keys for the list. */
   id: string;
   kind: "event" | "view";
   action: AuditEventInput["action"] | "viewed";
   occurredAt: string;
-  actor: { type: "admin" | "automation"; label: string };
+  /** `picture`: the account's profile picture (OPS-166), null without one, for automations and former accounts. */
+  actor: { type: "admin" | "automation"; label: string; picture: ActorPicture | null };
   changes: VisibleChange[];
   meta: Record<string, unknown>;
   /**
@@ -188,6 +203,8 @@ export class AuditService {
           id: recordViews.id,
           viewedAt: recordViews.viewedAt,
           label: sql<string | null>`coalesce(${adminUsers.displayName}, split_part(${adminUsers.email}, '@', 1))`,
+          viewerId: recordViews.viewerId,
+          pictureKey: adminUsers.pictureKey,
         })
         .from(recordViews)
         .leftJoin(adminUsers, eq(adminUsers.id, recordViews.viewerId))
@@ -217,15 +234,18 @@ export class AuditService {
         .orderBy(desc(auditEvents.id))
         .limit(1),
     ]);
-    const comments = await this.commentsFor(events.map((event) => event.meta));
+    const [comments, pictures] = await Promise.all([
+      this.commentsFor(events.map((event) => event.meta)),
+      this.picturesOf(events.map((event) => event.actorId)),
+    ]);
     const items: HistoryItemDto[] = [
-      ...events.map((event) => this.toItem(event, viewer, comments)),
+      ...events.map((event) => this.toItem(event, viewer, comments, pictures)),
       ...shownViews.map((view) => ({
         id: `view:${view.id}`,
         kind: "view" as const,
         action: "viewed" as const,
         occurredAt: view.viewedAt.toISOString(),
-        actor: { type: "admin" as const, label: view.label ?? "Former account" },
+        actor: { type: "admin" as const, label: view.label ?? "Former account", picture: pictureOf(view.viewerId, view.pictureKey) },
         changes: [],
         meta: {},
       })),
@@ -265,19 +285,20 @@ export class AuditService {
         .offset((query.page - 1) * query.pageSize),
       this.db.select({ total: count() }).from(auditEvents).where(where),
     ]);
-    const [comments, titles] = await Promise.all([
+    const [comments, titles, pictures] = await Promise.all([
       this.commentsFor(rows.map((row) => row.meta)),
       entityTitles(
         this.db,
         rows.map((row) => ({ type: row.entityType, id: row.entityId })),
       ),
+      this.picturesOf(rows.map((row) => row.actorId)),
     ]);
     return {
       items: rows.map((row) => {
         const label = typeof row.meta.label === "string" ? row.meta.label : row.entityId;
         const current = titles.get(`${row.entityType}:${row.entityId}`);
         return {
-          ...this.toItem(row, viewer, comments),
+          ...this.toItem(row, viewer, comments, pictures),
           entity: { type: row.entityType, id: row.entityId, label, title: current ?? titleOfLabel(label), exists: current !== undefined },
         };
       }),
@@ -378,14 +399,30 @@ export class AuditService {
     return new Map(rows.map((row) => [row.id, row]));
   }
 
-  private toItem(event: typeof auditEvents.$inferSelect, viewer: AdminPrincipal, comments: Map<string, typeof recordComments.$inferSelect>): HistoryItemDto {
+  /** The pictures of a page's actors: one query, never one per event. */
+  private async picturesOf(accountIds: (string | null)[]): Promise<Map<string, ActorPicture>> {
+    const ids = [...new Set(accountIds.filter((id): id is string => id !== null))];
+    if (ids.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: adminUsers.id, pictureKey: adminUsers.pictureKey })
+      .from(adminUsers)
+      .where(and(inArray(adminUsers.id, ids), isNotNull(adminUsers.pictureKey)));
+    return new Map(rows.flatMap((row) => (pictureOf(row.id, row.pictureKey) ? [[row.id, pictureOf(row.id, row.pictureKey)!] as const] : [])));
+  }
+
+  private toItem(
+    event: typeof auditEvents.$inferSelect,
+    viewer: AdminPrincipal,
+    comments: Map<string, typeof recordComments.$inferSelect>,
+    pictures: Map<string, ActorPicture>,
+  ): HistoryItemDto {
     const meta = event.meta as Record<string, unknown>;
     const item: HistoryItemDto = {
       id: `event:${event.id}`,
       kind: "event",
       action: event.action as AuditEventInput["action"],
       occurredAt: event.occurredAt.toISOString(),
-      actor: { type: event.actorType as "admin" | "automation", label: event.actorLabel },
+      actor: { type: event.actorType as "admin" | "automation", label: event.actorLabel, picture: (event.actorId && pictures.get(event.actorId)) || null },
       changes: visibleChanges(event.changes as AuditChange[], viewer.role),
       meta,
     };
