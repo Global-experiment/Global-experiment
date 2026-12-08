@@ -1,4 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { CONSENT_ANSWERED } from "./consentAnswered";
+
+// A visitor who has answered the data-collection banner (consent-banner.spec.ts covers the banner itself).
+test.use({ storageState: CONSENT_ANSWERED });
 
 /**
  * Page centering with classic (space-taking) scrollbars, as on Windows or

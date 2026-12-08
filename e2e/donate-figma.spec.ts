@@ -4,6 +4,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { atFigmaScale } from "./figmaScale";
 import postgres from "postgres";
 import { E2E_DONATIONS_PREVIEW } from "./donations-preview";
+import { CONSENT_ANSWERED } from "./consentAnswered";
+
+// A visitor who has answered the data-collection banner (consent-banner.spec.ts covers the banner itself).
+test.use({ storageState: CONSENT_ANSWERED });
 
 /**
  * Donate and Thank you against Common pages.pdf p28–p34 (412px-wide phone

@@ -37,7 +37,19 @@ const STRIPE_SOURCES = {
  */
 const TURNSTILE_SOURCE = "https://challenges.cloudflare.com";
 
-export function getSecurityHeaders({ stripe = false, turnstile = false }: { stripe?: boolean; turnstile?: boolean } = {}): SecurityHeader[] {
+/**
+ * Matomo, self-hosted (stats.globalexperiment.org): loaded on public pages only, and only after the visitor accepts
+ * the data-collection banner (shared/consent). Its script, its tracking requests (sendBeacon/fetch) and its image
+ * fallback, as Matomo's CSP FAQ lists them (matomo.org/faq/general/faq_20904): script-src, connect-src, img-src. Never
+ * on the admin or the API (next.config.ts).
+ */
+const ANALYTICS_SOURCE = "https://stats.globalexperiment.org";
+
+export function getSecurityHeaders({
+  stripe = false,
+  turnstile = false,
+  analytics = false,
+}: { stripe?: boolean; turnstile?: boolean; analytics?: boolean } = {}): SecurityHeader[] {
   const frameSources = [...(stripe ? [STRIPE_SOURCES.frame] : []), ...(turnstile ? [TURNSTILE_SOURCE] : [])];
   const isDev = process.env.NODE_ENV !== "production";
 
@@ -53,11 +65,11 @@ export function getSecurityHeaders({ stripe = false, turnstile = false }: { stri
       key: "Content-Security-Policy",
       value: [
         "default-src 'self'",
-        `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${stripe ? ` ${STRIPE_SOURCES.script}` : ""}${turnstile ? ` ${TURNSTILE_SOURCE}` : ""}`,
+        `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${stripe ? ` ${STRIPE_SOURCES.script}` : ""}${turnstile ? ` ${TURNSTILE_SOURCE}` : ""}${analytics ? ` ${ANALYTICS_SOURCE}` : ""}`,
         "style-src 'self' 'unsafe-inline'",
-        `img-src 'self' data:${stripe ? ` ${STRIPE_SOURCES.img}` : ""}`,
+        `img-src 'self' data:${stripe ? ` ${STRIPE_SOURCES.img}` : ""}${analytics ? ` ${ANALYTICS_SOURCE}` : ""}`,
         "font-src 'self'",
-        `connect-src 'self'${stripe ? ` ${STRIPE_SOURCES.connect}` : ""}`,
+        `connect-src 'self'${stripe ? ` ${STRIPE_SOURCES.connect}` : ""}${analytics ? ` ${ANALYTICS_SOURCE}` : ""}`,
         ...(frameSources.length > 0 ? [`frame-src ${frameSources.join(" ")}`] : []),
         "frame-ancestors 'none'",
         "base-uri 'self'",
