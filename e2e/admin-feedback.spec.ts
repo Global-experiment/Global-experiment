@@ -44,6 +44,16 @@ async function bothThemes(name: string) {
   await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
 }
 
+/** The record panel only (the right 400px), dark then light. */
+async function panelShots(name: string) {
+  const width = page.viewportSize()?.width ?? FRAME.width;
+  const clip = { x: width - 400, y: 0, width: 400, height: 300 };
+  await page.screenshot({ path: join(SHOTS, `${name}-dark.png`), clip });
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+  await page.screenshot({ path: join(SHOTS, `${name}-light.png`), clip });
+  await page.evaluate(() => document.documentElement.removeAttribute("data-theme"));
+}
+
 /** What a visitor sends from the website's form (the API's test token stands in for the bot check). */
 async function send(kind: "feedback" | "issue", message: string, types: string[]) {
   const origin = new URL(page.url()).origin;
@@ -261,6 +271,31 @@ test("archive and restore (ADR 017): the Archived view, never deleted", async ()
   await expect(page.getByRole("status").filter({ hasText: "Feedback restored" })).toBeVisible();
   await page.goto(`/admin/feedback?q=${encodeURIComponent(FEEDBACK_TEXT)}`);
   await expect(rows()).toHaveCount(1);
+});
+
+test("Discard changes shows only while there are unsaved changes: not after Archive or Restore, yes after an edit", async () => {
+  await openSubmission(FEEDBACK_TEXT);
+  const panel = page.locator("[data-record-panel]");
+  const discard = panel.getByRole("button", { name: "Discard changes" });
+  await panel.getByRole("button", { name: "More options" }).click();
+  await expect(discard).toHaveCount(0);
+  await panel.getByRole("button", { name: "Archive" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Feedback archived" })).toBeVisible();
+  await expect(panel.locator("[data-counter=edits]")).not.toContainText("–");
+  await panelShots("feedback-after-archive-panel-1440");
+  await expect(discard).toHaveCount(0);
+  await panel.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Feedback restored" })).toBeVisible();
+  await expect(discard).toHaveCount(0);
+  await expect(page.locator("header").getByText("Archived", { exact: true })).toHaveCount(0);
+
+  // An edit brings it back; discarding the edit hides it again.
+  await page.getByRole("group", { name: "Feedback type" }).getByRole("button", { name: "Praise" }).click();
+  await expect(discard).toBeEnabled();
+  await panelShots("feedback-unsaved-change-panel-1440");
+  await discard.click();
+  await expect(discard).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Submit changes" })).toBeDisabled();
 });
 
 test("a record's history events have the ⋮ menu too (OPS-84): Report issue and Send feedback, about that event", async () => {
