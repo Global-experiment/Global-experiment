@@ -28,11 +28,14 @@ export function useAdminData<T>(path: string | null) {
   }, [path, key]);
 
   const reload = useCallback(() => setToken((value) => value + 1), []);
+  /** Shows data the API has just returned (a save's response) without fetching it again. */
+  const replace = useCallback((data: T) => setState({ key, data }), [key]);
   const current = state.key === key;
   return {
     data: state.data,
     error: current ? state.error : undefined,
     loading: path !== null && !current,
     reload,
+    replace,
   };
 }

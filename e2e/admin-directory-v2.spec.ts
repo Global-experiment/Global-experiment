@@ -83,7 +83,8 @@ test("filter overdue follow-ups, and show the optional Completeness column", asy
   await popover.getByLabel("Value").selectOption("overdue");
   await expect(page).toHaveURL(/filter=follow_up%3Ais%3Aoverdue/);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("status").filter({ hasText: /of \d+$/ })).toBeVisible();
+  // The unfiltered rows stay on screen until the filtered page arrives: count only once the table isn't busy.
+  await expect(page.locator("[data-table-scroller]")).toHaveAttribute("aria-busy", "false");
   const count = await rows(page).count();
   expect(count).toBeGreaterThan(0);
   await expect(page.locator("tbody [data-overdue='true']")).toHaveCount(count);
