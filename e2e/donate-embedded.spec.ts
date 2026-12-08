@@ -1,6 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { setSetting } from "./testSettings";
+import { CONSENT_ANSWERED } from "./consentAnswered";
+
+// A visitor who has answered the data-collection banner (consent-banner.spec.ts covers the banner itself).
+test.use({ storageState: CONSENT_ANSWERED });
 
 /**
  * One-off card donations paid on the donate page (decided 2026-10-19,

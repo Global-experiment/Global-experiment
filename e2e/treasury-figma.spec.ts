@@ -2,6 +2,10 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { atFigmaScale } from "./figmaScale";
+import { CONSENT_ANSWERED } from "./consentAnswered";
+
+// A visitor who has answered the data-collection banner (consent-banner.spec.ts covers the banner itself).
+test.use({ storageState: CONSENT_ANSWERED });
 
 /**
  * Treasury against Common pages.pdf (412px-wide phone frames; the browser

@@ -1,4 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { CONSENT_ANSWERED } from "./consentAnswered";
+
+// A visitor who has answered the data-collection banner (consent-banner.spec.ts covers the banner itself).
+test.use({ storageState: CONSENT_ANSWERED });
 
 /**
  * Frontend Review #3 (Candide): qualification over the origin page, session
@@ -114,7 +118,8 @@ test.describe("unsent paragraphs survive within the session (item 6)", () => {
     const fresh = await browser.newPage();
     await fresh.goto(composer);
     await expect(fresh.getByLabel("Your feedback")).toHaveValue("");
-    expect(await page.evaluate(() => window.localStorage.length)).toBe(0);
+    // Nothing of the paragraph in localStorage (the data-collection answer is the only thing there).
+    expect(await page.evaluate(() => Object.keys(window.localStorage).filter((key) => key !== "ge-data-collection-consent"))).toEqual([]);
     await fresh.close();
   });
 });

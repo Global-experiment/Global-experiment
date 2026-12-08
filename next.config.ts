@@ -31,24 +31,38 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      // Public pages may load Matomo after the visitor accepts the data-collection banner (shared/consent).
       {
         source: "/:path*",
+        headers: getSecurityHeaders({ analytics: true }),
+      },
+      // The admin and the API never load it: the strict policy again (when two rules match, the last one wins,
+      // Next.js headers docs).
+      {
+        source: "/admin",
         headers: getSecurityHeaders(),
       },
-      // The donate pages load Stripe.js for the embedded card form; when two
-      // rules match, the last one wins (Next.js headers docs).
+      {
+        source: "/admin/:path*",
+        headers: getSecurityHeaders(),
+      },
+      {
+        source: "/api/:path*",
+        headers: getSecurityHeaders(),
+      },
+      // The donate pages load Stripe.js for the embedded card form.
       {
         source: "/donate/:path*",
-        headers: getSecurityHeaders({ stripe: true }),
+        headers: getSecurityHeaders({ stripe: true, analytics: true }),
       },
       // The feedback and issue composers load Cloudflare Turnstile, the bot check of their submissions (ADR 023).
       {
         source: "/feedback",
-        headers: getSecurityHeaders({ turnstile: true }),
+        headers: getSecurityHeaders({ turnstile: true, analytics: true }),
       },
       {
         source: "/issue",
-        headers: getSecurityHeaders({ turnstile: true }),
+        headers: getSecurityHeaders({ turnstile: true, analytics: true }),
       },
     ];
   },

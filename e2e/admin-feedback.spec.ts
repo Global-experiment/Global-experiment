@@ -3,6 +3,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E_ADMIN } from "./admin-credentials";
+import { answerConsent } from "./consentAnswered";
 
 /**
  * Feedbacks and issues, part 2 (OPS-20, OPS-21, OPS-84, OPS-145), through the real stack: the list
@@ -68,6 +69,8 @@ test.beforeAll(async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
   for (const state of [...SAVED_SESSIONS.filter((path) => existsSync(path)), undefined]) {
     const context = await browser.newContext({ baseURL: testInfo.project.use.baseURL, viewport: FRAME, storageState: state });
+    // The public forms it opens: a visitor who has answered the data-collection banner.
+    await answerConsent(context);
     page = await context.newPage();
     await page.goto("/admin/people");
     const signIn = page.getByRole("heading", { name: /^Sign in/ });

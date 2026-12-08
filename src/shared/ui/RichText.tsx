@@ -4,7 +4,7 @@ import { isInternalHref } from "@/shared/content/internalLinks";
 import { isSafeHref } from "@/shared/content/safeHref";
 import { Highlight } from "./Highlight";
 
-const linkClassName =
+export const linkClassName =
   "underline underline-offset-2 hover:text-text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-primary";
 
 /**
