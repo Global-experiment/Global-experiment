@@ -1,4 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { CONSENT_ANSWERED } from "./consentAnswered";
+
+// A visitor who has answered the data-collection banner (consent-banner.spec.ts covers the banner itself).
+test.use({ storageState: CONSENT_ANSWERED });
 
 test.describe("No CSP violations or hydration failures on any page", () => {
   // Regression test for a real bug found during M1 QA: a too-strict CSP

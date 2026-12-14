@@ -77,7 +77,13 @@ export const iconPaths = {
   light_mode:
     "M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zm-1-6v4h2V1h-2zm0 18v4h2v-4h-2zm12-8h-4v2h4v-2zM5 11H1v2h4v-2zm11.24 6.66 2.47 2.47 1.41-1.41-2.47-2.47-1.41 1.41zM3.87 5.28l2.47 2.47 1.41-1.41-2.47-2.47-1.41 1.41zm2.47 10.96-2.47 2.47 1.41 1.41 2.47-2.47-1.41-1.41zM18.72 3.87l-2.47 2.47 1.41 1.41 2.47-2.47-1.41-1.41z",
   dark_mode: "M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z",
+  // Home.pdf "Home v0.2 - Consent banner", Accept: public/assets/icons/figma/check.svg (Material Symbols outlined,
+  // `npm run icons:add -- check`), on its own 960-unit grid (ICON_VIEWBOX)
+  check: "M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z",
 } as const;
+
+/** Glyphs kept on the grid they were downloaded with (Material Symbols: 960 units); every other one is 24 units. */
+const ICON_VIEWBOX: Partial<Record<keyof typeof iconPaths, string>> = { check: "0 -960 960 960" };
 
 /** Filled forms, used only on primary CTAs (see Button). */
 export const filledIconPaths = {
@@ -121,7 +127,7 @@ export function Icon({ name, variant = "outlined", size = 16, className = "", ..
     <svg
       aria-hidden="true"
       focusable="false"
-      viewBox="0 0 24 24"
+      viewBox={ICON_VIEWBOX[name] ?? "0 0 24 24"}
       width={size}
       height={size}
       // In rem, so icons follow the public scale (16 = 1rem); the attributes are the fallback.

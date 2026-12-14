@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useConsentBanner } from "@/shared/consent/ConsentProvider";
 import { Container } from "./Container";
 import { useKeyboardInset } from "./useKeyboardInset";
 
@@ -35,9 +36,12 @@ import { useKeyboardInset } from "./useKeyboardInset";
  * resizes-content` already shrinks the viewport, so that inset is 0).
  * Waitlist doesn't use this component — its CTA sits inline under the email
  * field (client feedback item 29). Home passes `md:hidden`: mobile only,
- * with no space reserved on desktop.
+ * with no space reserved on desktop. While the data-collection banner is
+ * open, the bar (and its spacer) give way to it: the banner reserves its
+ * own space (shared/consent).
  */
 export function StickyActionBar({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const { bannerOpen } = useConsentBanner();
   const inset = useKeyboardInset();
   const barRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | null>(null);
@@ -51,7 +55,10 @@ export function StickyActionBar({ children, className = "" }: { children: ReactN
     });
     observer.observe(bar);
     return () => observer.disconnect();
-  }, [inset]);
+  }, [inset, bannerOpen]);
+
+  // The data-collection banner takes the bar's place while it's open (Home.pdf, "Home v0.2 - Consent banner").
+  if (bannerOpen) return null;
 
   return (
     <>

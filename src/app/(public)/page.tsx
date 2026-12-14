@@ -1,5 +1,7 @@
 import { connection } from "next/server";
+import { ChangeConsentButton } from "@/shared/consent/ChangeConsentButton";
 import { Button } from "@/shared/ui/Button";
+import { Container } from "@/shared/ui/Container";
 import { StickyActionBar } from "@/shared/ui/StickyActionBar";
 import { NavHeader } from "@/shared/ui/NavHeader";
 import { getHomeContent } from "@/modules/home/application/getHomeContent";
@@ -28,6 +30,10 @@ export default async function Home() {
       {/* The shared header (client review 2026-10-21): the wordmark, then Share and ⋮ — no theme toggle. */}
       <NavHeader title={homeWordmark.brand} brand={{ name: homeWordmark.brand, eyebrow: homeWordmark.eyebrow }} shareUrl="/" />
       <HomeView content={content} />
+      {/* Home.pdf "Home v0.2 - Banner closed": the page's last line reopens the data-collection banner. */}
+      <Container className="mt-4">
+        <ChangeConsentButton />
+      </Container>
 
       <StickyActionBar className="md:hidden">
         <Button variant="primary" href={homePrimaryAction.href} icon={homePrimaryAction.icon} fullWidth>
