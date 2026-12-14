@@ -59,12 +59,13 @@ const byValue = (a: BreakdownRow, b: BreakdownRow) => b.value - a.value || a.lab
 
 /**
  * Pools a breakdown's small groups. `unknown` is the part with no known value (an unknown country, language…): it
- * follows the same rule, and joins Other when it is too small to show alone.
+ * follows the same rule, and joins Other when it is too small to show alone. `pooled` is an amount already withheld
+ * by an earlier level (e.g. the countries of hidden regions): it starts Other.
  */
-export function poolBreakdown(input: BreakdownRow[], unknown: number, rule: ThresholdRule): PooledBreakdown {
+export function poolBreakdown(input: BreakdownRow[], unknown: number, rule: ThresholdRule, pooled = 0): PooledBreakdown {
   const sorted = [...input].sort(byValue);
   const rows = sorted.filter((row) => row.value === 0 || row.value >= rule.minGroup);
-  let other = sorted.filter((row) => row.value > 0 && row.value < rule.minGroup).reduce((sum, row) => sum + row.value, 0);
+  let other = pooled + sorted.filter((row) => row.value > 0 && row.value < rule.minGroup).reduce((sum, row) => sum + row.value, 0);
   let unknownShown = unknown === 0 || unknown >= rule.minGroup;
   if (!unknownShown) other += unknown;
 

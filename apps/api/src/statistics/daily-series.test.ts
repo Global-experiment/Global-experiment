@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestWindow, countOver, sumDays, type DailySeries } from "./daily-series.js";
+import { bestRatioWindow, bestWindow, countOver, ratioOver, sumDays, type DailySeries } from "./daily-series.js";
 import type { ThresholdRule } from "./small-numbers.js";
 
 const breakdowns: ThresholdRule = { minGroup: 10, scope: "breakdowns" };
@@ -59,5 +59,42 @@ describe("bestWindow", () => {
   it("has no best window when every window is 0, or there is none", () => {
     expect(bestWindow(series, [range("2026-12-04", "2026-12-08")])).toBeNull();
     expect(bestWindow(series, [])).toBeNull();
+  });
+});
+
+describe("ratios (pages per visit)", () => {
+  const views: DailySeries = new Map([
+    ["2026-12-08", 30],
+    ["2026-12-09", 9],
+    ["2026-12-10", 8],
+  ]);
+  const visits: DailySeries = new Map([
+    ["2026-12-08", 10],
+    ["2026-12-09", 3],
+    ["2026-12-10", 4],
+  ]);
+
+  it("divides over the same days, to one decimal, with the visits as its basis", () => {
+    expect(ratioOver(views, visits, range("2026-12-08", "2026-12-10"))).toEqual({ value: 2.8, basis: 17 });
+  });
+
+  it("is null without visits", () => {
+    expect(ratioOver(views, visits, range("2026-12-11", "2026-12-12"))).toEqual({ value: null, basis: 0 });
+  });
+
+  it("picks the highest ratio, the most recent on a tie, and none without visits", () => {
+    const days = ["2026-12-08", "2026-12-09", "2026-12-10"].map((day) => range(day, day));
+    expect(bestRatioWindow(views, visits, days)).toEqual({ range: range("2026-12-09", "2026-12-09"), value: 3, basis: 3 });
+    const tie: DailySeries = new Map([
+      ["2026-12-08", 20],
+      ["2026-12-09", 6],
+    ]);
+    expect(bestRatioWindow(tie, visits, days.slice(0, 2))).toMatchObject({ range: range("2026-12-09", "2026-12-09"), value: 2 });
+    expect(bestRatioWindow(views, visits, [range("2026-12-11", "2026-12-11")])).toBeNull();
+  });
+
+  it("counts a location-limited figure as a breakdown in both scopes", () => {
+    expect(countOver(series, range("2026-12-09", "2026-12-09"), "2026-12-01", breakdowns, "breakdown")).toMatchObject({ status: "suppressed" });
+    expect(countOver(series, range("2026-12-09", "2026-12-09"), "2026-12-01", breakdowns)).toMatchObject({ status: "ok", value: 4 });
   });
 });
