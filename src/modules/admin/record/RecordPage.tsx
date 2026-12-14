@@ -39,7 +39,8 @@ export interface RecordActions {
  * with the left menu's scrollbar padding.
  *
  * No autosave: nothing is saved until "Submit changes", which then returns
- * to the previous page with a toast. "Discard changes" restores the record;
+ * to the previous page with a toast. "Discard changes" (in More options, only
+ * while there are unsaved changes) restores the record;
  * leaving with unsaved changes asks first, in a modal that can submit,
  * discard or stay (useLeaveGuard, OPS-145).
  *
@@ -212,8 +213,9 @@ function RecordPanelTop({
           </PanelButton>
         )}
         <div id={menuId} hidden={!more} className="flex flex-col gap-2">
-          {actions.inlineDiscard ? null : (
-            <PanelButton icon="restart_alt" onClick={actions.discard} disabled={!actions.dirty || busy}>
+          {/* Only while there's something to discard: a greyed-out button after Archive or Restore read as unsaved changes. */}
+          {actions.inlineDiscard || !actions.dirty ? null : (
+            <PanelButton icon="restart_alt" onClick={actions.discard} disabled={busy}>
               Discard changes
             </PanelButton>
           )}

@@ -101,9 +101,9 @@ test("the panel (p14): Duplicate, Submit changes, More options, Views and Edits,
   await expect(items()).toHaveCount(2);
   await expect(items().nth(0)).toContainText("viewed this page");
   await expect(items().nth(1)).toContainText("created this record");
-  // More options: Discard changes, Duplicate as a draft, Archive — nothing is deleted (OPS-147).
+  // More options: Duplicate as a draft, Archive — nothing is deleted (OPS-147); Discard changes only with unsaved changes.
   await page.getByRole("button", { name: "More options" }).click();
-  await expect(page.getByRole("button", { name: "Discard changes" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Discard changes" })).toHaveCount(0);
   for (const name of ["Duplicate as a draft", "Archive"]) await expect(page.getByRole("button", { name })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete permanently" })).toHaveCount(0);
   await page.getByRole("button", { name: "More options" }).click();
@@ -401,6 +401,38 @@ test("organizations and Treasury entries have the same panel and history", async
   await expect(page.locator("[data-property=Net]")).toContainText(/\u2212[A-Z]{3}\u00a0\d[\d,]*\.\d{2}/);
   await expect(page.locator("#treasury-amount")).toHaveValue(/^\d+\.\d{2}$/);
   await page.screenshot({ path: join(SHOTS, "detail-treasury-1440.png") });
+});
+
+test("People and Organizations: Discard changes only with unsaved changes, not after Archive or Restore", async () => {
+  const suffix = Date.now().toString(36);
+  const records = [
+    { path: "people", label: "Person", name: `Archie Panel ${suffix}`, field: "#person-description" },
+    { path: "organizations", label: "Organization", name: `Archive Panel Org ${suffix}`, field: "#organization-description" },
+  ];
+  for (const record of records) {
+    const response = await page.request.post(`/api/admin/${record.path}`, { data: { name: record.name }, headers: { origin: origin() } });
+    expect(response.status()).toBe(201);
+    const { id } = (await response.json()) as { id: string };
+    await page.goto(`/admin/${record.path}/${id}`);
+    await expect(panel().locator("[data-counter=views]")).not.toContainText("–");
+    const discard = panel().getByRole("button", { name: "Discard changes" });
+    await panel().getByRole("button", { name: "More options" }).click();
+    await expect(discard, record.path).toHaveCount(0);
+    await panel().getByRole("button", { name: "Archive", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: `${record.label} archived` })).toBeVisible();
+    await expect(page.locator("header").getByText("Archived", { exact: true })).toBeVisible();
+    await expect(discard, `${record.path} after Archive`).toHaveCount(0);
+    await panel().getByRole("button", { name: "Restore", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: `${record.label} restored` })).toBeVisible();
+    await expect(discard, `${record.path} after Restore`).toHaveCount(0);
+    // The restored record has reloaded (the badge is gone) before the edit, or the reload would replace it.
+    await expect(page.locator("header").getByText("Archived", { exact: true })).toHaveCount(0);
+    await page.locator(record.field).fill("A change to discard");
+    await expect(discard, `${record.path} with a change`).toBeEnabled();
+    await discard.click();
+    await expect(discard, `${record.path} after discarding`).toHaveCount(0);
+    await expect(page.locator(record.field)).toHaveValue("");
+  }
 });
 
 test("Monitoring → History: every event, filtered by record type, actor, source and date", async () => {

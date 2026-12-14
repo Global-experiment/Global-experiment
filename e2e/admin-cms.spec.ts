@@ -186,11 +186,8 @@ test("Document record (p10, p11): fields, status, editor, panel and More options
   await axe();
   await page.screenshot({ path: join(SHOTS, "p10-document-1440.png") });
   await panel().getByRole("button", { name: "More options" }).click();
-  await expect(panel().getByRole("button", { name: /^(Discard changes|Duplicate as a draft|Archive)$/ })).toHaveText([
-    "Discard changes",
-    "Duplicate as a draft",
-    "Archive",
-  ]);
+  // Discard changes joins them only while there are unsaved changes.
+  await expect(panel().getByRole("button", { name: /^(Discard changes|Duplicate as a draft|Archive)$/ })).toHaveText(["Duplicate as a draft", "Archive"]);
   await page.screenshot({ path: join(SHOTS, "p11-more-options-1440.png"), clip: { x: 1040, y: 0, width: 400, height: 260 } });
   await axe();
 });
@@ -289,6 +286,15 @@ test("a new article: draft (not public) → published → draft changes (public 
   await panel().getByRole("button", { name: "More options" }).click();
   await panel().getByRole("button", { name: "Archive" }).click();
   await expect(toast("Document archived")).toBeVisible();
+  // Archiving or restoring changes nothing in the form: no Discard changes (the menu stays open).
+  const discard = panel().getByRole("button", { name: "Discard changes" });
+  await expect(discard).toHaveCount(0);
+  await panel().getByRole("button", { name: "Restore" }).click();
+  await expect(toast("Document restored")).toBeVisible();
+  await expect(discard).toHaveCount(0);
+  await panel().getByRole("button", { name: "Archive" }).click();
+  await expect(toast("Document archived")).toBeVisible();
+  await expect(discard).toHaveCount(0);
   visit = await visitor(`/documentation/${ARTICLE.slug}`);
   expect(visit.status).toBe(404);
   await visit.close();
