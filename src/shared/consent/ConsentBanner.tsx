@@ -7,11 +7,8 @@ import { Container } from "@/shared/ui/Container";
 import { linkClassName } from "@/shared/ui/RichText";
 import type { ConsentChoice } from "./consentChoice";
 
-/**
- * The documentation page that explains the data collection (Candide is writing it). Until it exists this points to
- * the documentation home; set the page's address here once it's published, e.g. "/documentation/data-collection".
- */
-export const DATA_COLLECTION_DOC_HREF = "/documentation";
+/** The documentation article that explains the data collection ("Data and analytics"). */
+export const DATA_COLLECTION_DOC_HREF = "/documentation/data-and-analytics";
 
 /**
  * Home.pdf, "Home v0.2 - Consent banner": a "Data collection" card at the bottom, where the sticky action bar

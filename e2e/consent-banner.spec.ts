@@ -78,7 +78,7 @@ test("before a choice and after Decline, nothing from Matomo loads; the banner i
   // It takes the sticky "Join waitlist" bar's place.
   await expect(page.locator("[data-action-bar]")).toHaveCount(0);
   await expect(banner(page).getByRole("button")).toHaveText(["Decline", "Accept"]);
-  await expect(banner(page).getByRole("link", { name: "community statistics" })).toHaveAttribute("href", "/documentation");
+  await expect(banner(page).getByRole("link", { name: "community statistics" })).toHaveAttribute("href", "/documentation/data-and-analytics");
   await page.goto("/treasury");
   await expect(banner(page)).toBeVisible();
   await page.goto("/documentation");
