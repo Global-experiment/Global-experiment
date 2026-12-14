@@ -2,6 +2,7 @@ import { adminApiOrigin } from "./adminApi";
 import type { DonationCurrency } from "@/shared/donate/money";
 import type { DonationFrequency } from "@/shared/donate/donateParams";
 import type { ContentBlock } from "@/shared/content/types";
+import type { StatisticDetail, StatisticList, StatisticsOverview } from "@/shared/statistics/types";
 
 /**
  * The native API's public routes, as the Next.js server reads them (server
@@ -244,4 +245,23 @@ export function fetchCmsVersions(slug: string): Promise<ApiResult<{ versions: Pu
 /** A renamed article's current slug (404 when the slug never belonged to a published article). */
 export function fetchCurrentSlug(slug: string): Promise<ApiResult<{ slug: string }>> {
   return getJson(`/api/cms/documentation/${encodeURIComponent(slug)}/current-slug`, documentationCache);
+}
+
+/**
+ * The public Statistics (ADR 026): read by the server only, cached for 5 minutes (the API itself refreshes Matomo's
+ * figures every 15 minutes). Each period is its own cache entry.
+ */
+export const STATISTICS_REVALIDATE_SECONDS = 300;
+const statisticsCache = { next: { revalidate: STATISTICS_REVALIDATE_SECONDS } };
+
+export function fetchStatisticsOverview(period: string): Promise<ApiResult<StatisticsOverview>> {
+  return getJson(`/api/statistics?period=${encodeURIComponent(period)}`, statisticsCache);
+}
+
+export function fetchStatisticDetail(stat: string, period: string): Promise<ApiResult<StatisticDetail>> {
+  return getJson(`/api/statistics/${encodeURIComponent(stat)}/detail?period=${encodeURIComponent(period)}`, statisticsCache);
+}
+
+export function fetchStatisticList(list: string, period: string): Promise<ApiResult<StatisticList>> {
+  return getJson(`/api/statistics/${encodeURIComponent(list)}/list?period=${encodeURIComponent(period)}`, statisticsCache);
 }
