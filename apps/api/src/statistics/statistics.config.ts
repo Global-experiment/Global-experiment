@@ -12,6 +12,9 @@ export type ThresholdScope = "breakdowns" | "all";
  */
 export const THRESHOLD_SCOPE: ThresholdScope = "breakdowns";
 
+/** Injects THRESHOLD_SCOPE into the service, so the tests can run both scopes. */
+export const STATISTICS_SCOPE = Symbol("STATISTICS_SCOPE");
+
 /** Where a statistic's figures come from. */
 export type StatisticSource = "matomo" | "participation";
 

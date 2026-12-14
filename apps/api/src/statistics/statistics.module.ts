@@ -2,7 +2,8 @@ import { Controller, Get, Module, Param, Query } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { NotFoundError } from "../common/errors/api-error.js";
 import { ZodValidationPipe } from "../common/validation/zod-validation.pipe.js";
-import { STATISTICS_LIMIT } from "./statistics.config.js";
+import { ParticipationRepository } from "./participation.repository.js";
+import { STATISTICS_LIMIT, STATISTICS_SCOPE, THRESHOLD_SCOPE } from "./statistics.config.js";
 import { DetailParam, ListParam, StatisticsQuery, type DetailResponse, type ListResponse, type StatisticsResponse } from "./statistics.contracts.js";
 import { StatisticsService } from "./statistics.service.js";
 
@@ -17,13 +18,13 @@ export class StatisticsController {
 
   /** GET /api/statistics?period&from&to&countries&regions — every tile of the page, plus the map. */
   @Get()
-  overview(@Query(new ZodValidationPipe(StatisticsQuery)) query: StatisticsQuery): StatisticsResponse {
+  overview(@Query(new ZodValidationPipe(StatisticsQuery)) query: StatisticsQuery): Promise<StatisticsResponse> {
     return this.statistics.overview(query);
   }
 
   /** GET /api/statistics/:stat/detail — a detail sheet: the period, the one before, the best one. */
   @Get(":stat/detail")
-  detail(@Param("stat") stat: string, @Query(new ZodValidationPipe(StatisticsQuery)) query: StatisticsQuery): DetailResponse {
+  detail(@Param("stat") stat: string, @Query(new ZodValidationPipe(StatisticsQuery)) query: StatisticsQuery): Promise<DetailResponse> {
     const key = DetailParam.safeParse(stat);
     if (!key.success) throw new NotFoundError("Unknown statistic.");
     return this.statistics.detail(key.data, query);
@@ -40,6 +41,6 @@ export class StatisticsController {
 
 @Module({
   controllers: [StatisticsController],
-  providers: [StatisticsService],
+  providers: [StatisticsService, ParticipationRepository, { provide: STATISTICS_SCOPE, useValue: THRESHOLD_SCOPE }],
 })
 export class StatisticsModule {}

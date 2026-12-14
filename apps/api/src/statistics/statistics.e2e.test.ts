@@ -17,7 +17,7 @@ describe("public Statistics (HTTP)", () => {
     await t.close();
   });
 
-  it("answers every figure of the page, each with its unit and the reason it isn't shown yet", async () => {
+  it("answers every figure of the page, each with its unit, and the reason when it isn't shown yet", async () => {
     const res = await get("/api/statistics").expect(200);
     expect(res.body).toMatchObject({
       period: { kind: "month", from: "2026-12-01", to: "2026-12-14", timezone: "Europe/Zurich" },
@@ -36,8 +36,9 @@ describe("public Statistics (HTTP)", () => {
       context: { topCountry: { status: "unavailable", key: null, label: null, reason: "not_yet_available" } },
       participation: {
         waitlist: { status: "no_data", value: null, unit: "count", reason: "not_collected" },
-        feedbacks: { ...LATER, unit: "count" },
-        issues: { ...LATER, unit: "count" },
+        // Counted from the submissions (none in this database).
+        feedbacks: { status: "ok", value: 0, unit: "count" },
+        issues: { status: "ok", value: 0, unit: "count" },
       },
       treasury: {
         balance: { status: "no_data", unit: "chf", reason: "wise_not_connected" },
@@ -111,9 +112,9 @@ describe("public Statistics (HTTP)", () => {
   });
 
   it("answers a detail sheet with the period and the one before it", async () => {
-    const res = await get("/api/statistics/feedbacks/detail?period=week").expect(200);
+    const res = await get("/api/statistics/page-views/detail?period=week").expect(200);
     expect(res.body).toEqual({
-      stat: "feedbacks",
+      stat: "page-views",
       period: { kind: "week", from: "2026-12-14", to: "2026-12-14", timezone: "Europe/Zurich" },
       location: null,
       threshold: 10,
