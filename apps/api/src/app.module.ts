@@ -25,6 +25,7 @@ import { PeopleModule } from "./people/people.module.js";
 import { RevalidationModule } from "./revalidation/revalidation.service.js";
 import { SettingsModule } from "./settings/settings.service.js";
 import { AuditModule } from "./audit/audit.module.js";
+import { StatisticsModule } from "./statistics/statistics.module.js";
 import { StripeModule } from "./stripe/stripe.module.js";
 import { TreasuryModule } from "./treasury/treasury.module.js";
 import { ServicesModule } from "./services/services.module.js";
@@ -60,6 +61,7 @@ export class AppModule {
         AccountsModule,
         CmsModule,
         FeedbackModule,
+        StatisticsModule,
       ],
       providers: [
         // Global guards run in this order.

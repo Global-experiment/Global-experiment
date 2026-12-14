@@ -217,6 +217,18 @@ describe("parseConfig — no Turnstile test keys in production", () => {
   });
 });
 
+describe("parseConfig — public Statistics", () => {
+  it("withholds groups below 10 by default, and takes another size from the environment", () => {
+    expect(parseConfig({ ...base }).statistics).toEqual({ minGroup: 10 });
+    expect(parseConfig({ ...base, STATS_MIN_GROUP: "20" }).statistics).toEqual({ minGroup: 20 });
+  });
+
+  it("refuses a size that would show every group", () => {
+    expect(() => parseConfig({ ...base, STATS_MIN_GROUP: "1" })).toThrow(/STATS_MIN_GROUP/);
+    expect(() => parseConfig({ ...base, STATS_MIN_GROUP: "ten" })).toThrow(/STATS_MIN_GROUP/);
+  });
+});
+
 describe("parseConfig — AI qualification (ADR 025)", () => {
   it("is off by default, with Haiku, a cap of 100 a day and 3 attempts", () => {
     expect(parseConfig({ ...base }).aiQualification).toEqual({

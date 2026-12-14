@@ -170,6 +170,11 @@ const envSchema = z
     AI_QUALIFICATION_TIMEOUT_SECONDS: z.coerce.number().int().min(5).max(600).default(60),
     /** NODE_ENV=test only: a built-in fake provider answers (the browser tests); no call to Anthropic. */
     AI_QUALIFICATION_FIXTURE: booleanFromString.default(false),
+    /**
+     * Public Statistics: the small-number rule's smallest group. A breakdown row below it is pooled into Other, and a
+     * count from 1 to one less is withheld, so no small group can be singled out.
+     */
+    STATS_MIN_GROUP: z.coerce.number().int().min(2).max(1_000).default(10),
   })
   .transform((env, context) => {
     const production = env.NODE_ENV === "production";
@@ -291,6 +296,7 @@ const envSchema = z
         checkout: env.DONATIONS_CHECKOUT,
         defaultCurrency: env.DONATIONS_DEFAULT_CURRENCY,
       },
+      statistics: { minGroup: env.STATS_MIN_GROUP },
     };
   });
 
