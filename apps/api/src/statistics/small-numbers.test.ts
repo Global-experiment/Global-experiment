@@ -127,3 +127,16 @@ describe("topItem", () => {
     expect(topItem(poolBreakdown([], 0, breakdowns), 0)).toEqual({ status: "no_data", key: null, label: null });
   });
 });
+
+describe("poolBreakdown with an amount already withheld", () => {
+  it("starts Other from it, and still keeps a small Other from being worked out", () => {
+    const rows = [
+      { key: "CH", label: "Switzerland", value: 40 },
+      { key: "DE", label: "Germany", value: 12 },
+    ];
+    expect(poolBreakdown(rows, 0, breakdowns, 15).other).toMatchObject({ status: "ok", value: 15 });
+    const small = poolBreakdown(rows, 0, breakdowns, 4);
+    expect(small.rows.map((row) => row.key)).toEqual(["CH"]);
+    expect(small.other).toMatchObject({ status: "ok", value: 16 });
+  });
+});

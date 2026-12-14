@@ -36,7 +36,7 @@ export class StatisticsController {
 
   /** GET /api/statistics/:list/list — a list sheet: rows, Other and Unknown. */
   @Get(":list/list")
-  list(@Param("list") list: string, @Query(new ZodValidationPipe(StatisticsQuery)) query: StatisticsQuery): ListResponse {
+  list(@Param("list") list: string, @Query(new ZodValidationPipe(StatisticsQuery)) query: StatisticsQuery): Promise<ListResponse> {
     const key = ListParam.safeParse(list);
     if (!key.success) throw new NotFoundError("Unknown list.");
     return this.statistics.list(key.data, query);

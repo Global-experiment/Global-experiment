@@ -4,11 +4,11 @@ import { APP_CONFIG } from "../common/config/config.module.js";
 import type { AppConfig } from "../common/config/env.js";
 import { ValidationFailedError, type ValidationIssue } from "../common/errors/api-error.js";
 import type { SubmissionKind } from "../feedback/feedback.schema.js";
-import { bestWindow, countOver, type DailySeries } from "./daily-series.js";
-import { MatomoSource } from "./matomo-source.js";
+import { bestRatioWindow, bestWindow, countOver, ratioOver, type DailySeries } from "./daily-series.js";
+import { MatomoSource, type MatomoSnapshot } from "./matomo-source.js";
 import { ParticipationRepository } from "./participation.repository.js";
 import { changePercent, resolvePeriod, topCandidates, type ResolvedPeriod } from "./periods.js";
-import { countStat, type ThresholdRule } from "./small-numbers.js";
+import { countStat, derivedStat, topItem, type FigureKind, type ThresholdRule } from "./small-numbers.js";
 import { SOURCE_FIRST_DAY, STATISTICS_FIRST_DAY, STATISTICS_SCOPE, type ThresholdScope } from "./statistics.config.js";
 import type {
   DateRange,
@@ -17,6 +17,7 @@ import type {
   ListKey,
   ListResponse,
   LocationDto,
+  MapDto,
   PeriodDto,
   Stat,
   StatisticKey,
@@ -25,6 +26,7 @@ import type {
   TopItem,
 } from "./statistics.contracts.js";
 import { firstDayOf, STATISTICS } from "./statistics.definitions.js";
+import { countryBreakdown, sourceDown, visitorSeries, withShares } from "./visitors.js";
 
 interface RequestContext {
   today: string;
@@ -52,6 +54,36 @@ function pendingTop(key: StatisticKey): TopItem {
 /** A figure from our database asked for a location: submissions don't record where they were sent from. */
 const NOT_BY_LOCATION: Stat = { status: "no_data", value: null, unit: "count", reason: "not_by_location" };
 
+/** Nothing recorded for the period (it ends before the source's first day). */
+const NO_DATA: Stat = { status: "no_data", value: null, unit: "count" };
+
+/** The detail sheets read from Matomo's daily rows (plan a, rows 1–3). */
+type VisitorKey = "visits" | "page-views" | "pages-per-visit";
+const VISITOR_DETAILS: readonly DetailKey[] = ["visits", "page-views", "pages-per-visit"] satisfies VisitorKey[];
+const isVisitorKey = (key: DetailKey): key is VisitorKey => VISITOR_DETAILS.includes(key);
+
+/** The overview's visitor tiles, the map and the top country. */
+interface VisitorFigures {
+  visits: Stat;
+  pageViews: Stat;
+  pagesPerVisit: Stat;
+  topCountry: TopItem;
+  map: MapDto;
+}
+
+/**
+ * A count limited to a location is a breakdown (the visits of a few countries): it follows the small-number rule in
+ * both scopes, so a location filter can't single out a small group the country list withholds.
+ */
+const visitorKind = (context: RequestContext): FigureKind => (context.location ? "breakdown" : "total");
+
+/** Pages per visit over a range: page views ÷ visits of the same days and location; no data without visits. */
+function pagesPerVisit(pageViews: DailySeries, visits: DailySeries, range: DateRange, firstDay: string, kind: FigureKind, rule: ThresholdRule): Stat {
+  if (range.to < firstDay) return { status: "no_data", value: null, unit: "decimal" };
+  const { value, basis } = ratioOver(pageViews, visits, range);
+  return derivedStat(value, basis, "decimal", kind, rule);
+}
+
 /** The public Statistics: every figure of the page, a detail sheet, or a list sheet, for a period and a location. */
 @Injectable()
 export class StatisticsService {
@@ -65,28 +97,27 @@ export class StatisticsService {
 
   async overview(query: StatisticsQuery): Promise<StatisticsResponse> {
     const context = this.context(query);
-    const map = pending("countries");
     const submitted = (kind: SubmissionKind, series: Record<SubmissionKind, DailySeries> | null) =>
       series ? countOver(series[kind], context.period.current, SOURCE_FIRST_DAY.participation, context.rule) : NOT_BY_LOCATION;
     const series = context.location ? null : await this.participationSeries(context.today);
-    // The visitor figures read these rows from step B4 on; until then only the source's state is reported.
-    const { status, dataThrough } = await this.matomo.snapshot();
+    const snapshot = await this.matomo.snapshot();
+    const visitors = this.visitorFigures(context, snapshot);
     return {
       period: context.periodDto,
       location: context.location,
       threshold: context.rule.minGroup,
       generatedAt: this.clock().toISOString(),
-      sources: { matomo: { status, dataThrough } },
-      map: { status: map.status, reason: map.reason, countries: [], unknown: null },
+      sources: { matomo: { status: snapshot.status, dataThrough: snapshot.dataThrough } },
+      map: visitors.map,
       traffic: {
-        visits: pending("visits"),
-        pageViews: pending("page-views"),
-        pagesPerVisit: pending("pages-per-visit"),
+        visits: visitors.visits,
+        pageViews: visitors.pageViews,
+        pagesPerVisit: visitors.pagesPerVisit,
         uniqueVisitors: pending("unique-visitors"),
         returningVisits: pending("returning-visits"),
       },
       context: {
-        topCountry: pendingTop("countries"),
+        topCountry: visitors.topCountry,
         topLanguage: pendingTop("languages"),
         topDevice: pendingTop("devices"),
         topChannel: pendingTop("channels"),
@@ -110,10 +141,11 @@ export class StatisticsService {
 
   async detail(stat: DetailKey, query: StatisticsQuery): Promise<DetailResponse> {
     const context = this.context(query, firstDayOf(stat));
-    const kind = PARTICIPATION[stat];
     const sheet = { stat, period: context.periodDto, location: context.location, threshold: context.rule.minGroup };
-    const { current, previous, comparison } = context.period;
+    const { current, previous } = context.period;
+    if (isVisitorKey(stat)) return { ...sheet, ...(await this.visitorDetail(stat, context)) };
 
+    const kind = PARTICIPATION[stat];
     if (!kind) {
       const value = pending(stat);
       return { ...sheet, current: { ...current, ...value, changePercent: null }, previous: previous ? { ...previous, ...value } : null, top: null };
@@ -129,29 +161,108 @@ export class StatisticsService {
 
     const series = (await this.participationSeries(context.today))[kind];
     const count = (range: DateRange) => countOver(series, range, context.firstDay, context.rule);
-    const now = count(current);
-    const before = comparison ? count(comparison) : null;
     const best = bestWindow(series, topCandidates(context.period, context.today, context.firstDay));
     return {
       ...sheet,
-      current: { ...current, ...now, changePercent: now.status === "ok" && before?.status === "ok" ? changePercent(now.value, before.value) : null },
-      previous: previous ? { ...previous, ...count(previous) } : null,
+      ...this.sheet(context, count),
       top: best ? { ...best.range, ...countStat(best.value, "total", context.rule) } : null,
     };
   }
 
-  list(list: ListKey, query: StatisticsQuery): ListResponse {
+  async list(list: ListKey, query: StatisticsQuery): Promise<ListResponse> {
     const context = this.context(query, firstDayOf(list));
-    const value = pending(list);
+    const sheet = { list, period: context.periodDto, location: context.location, threshold: context.rule.minGroup };
+    if (list !== "countries") {
+      const value = pending(list);
+      return { ...sheet, total: value, rows: [], other: value, unknown: value };
+    }
+
+    const snapshot = await this.matomo.snapshot();
+    if (snapshot.status === "unavailable") return { ...sheet, total: sourceDown("count"), rows: [], other: sourceDown("count"), unknown: sourceDown("count") };
+    const range = context.period.current;
+    if (range.to < SOURCE_FIRST_DAY.matomo) return { ...sheet, total: NO_DATA, rows: [], other: NO_DATA, unknown: NO_DATA };
+    const countries = countryBreakdown(snapshot.days, range, context.location, context.rule);
+    const total = countStat(countries.total, visitorKind(context), context.rule);
     return {
-      list,
-      period: context.periodDto,
-      location: context.location,
-      threshold: context.rule.minGroup,
-      total: value,
-      rows: [],
-      other: value,
-      unknown: value,
+      ...sheet,
+      total,
+      rows: total.status === "ok" ? withShares(countries.list.rows, countries.total) : [],
+      other: countries.list.other,
+      unknown: countries.list.unknown,
+    };
+  }
+
+  /** Current (with its change on the same days of the period before), and the period before. */
+  private sheet(context: RequestContext, value: (range: DateRange) => Stat): Pick<DetailResponse, "current" | "previous"> {
+    const { current, previous, comparison } = context.period;
+    const now = value(current);
+    const before = comparison ? value(comparison) : null;
+    return {
+      current: { ...current, ...now, changePercent: now.status === "ok" && before?.status === "ok" ? changePercent(now.value, before.value) : null },
+      previous: previous ? { ...previous, ...value(previous) } : null,
+    };
+  }
+
+  /** Visits, page views or pages per visit: from Matomo's daily rows, limited to the location when there is one. */
+  private async visitorDetail(stat: VisitorKey, context: RequestContext): Promise<Pick<DetailResponse, "current" | "previous" | "top">> {
+    const { current, previous } = context.period;
+    const snapshot = await this.matomo.snapshot();
+    if (snapshot.status === "unavailable") {
+      const down = sourceDown(STATISTICS[stat].unit);
+      return { current: { ...current, ...down, changePercent: null }, previous: previous ? { ...previous, ...down } : null, top: null };
+    }
+
+    const kind = visitorKind(context);
+    const { visits, pageViews } = visitorSeries(snapshot.days, context.location);
+    const candidates = topCandidates(context.period, context.today, context.firstDay);
+    if (stat === "pages-per-visit") {
+      const best = bestRatioWindow(pageViews, visits, candidates);
+      return {
+        ...this.sheet(context, (range) => pagesPerVisit(pageViews, visits, range, context.firstDay, kind, context.rule)),
+        top: best ? { ...best.range, ...derivedStat(best.value, best.basis, "decimal", kind, context.rule) } : null,
+      };
+    }
+    const series = stat === "visits" ? visits : pageViews;
+    const best = bestWindow(series, candidates);
+    return {
+      ...this.sheet(context, (range) => countOver(series, range, context.firstDay, context.rule, kind)),
+      top: best ? { ...best.range, ...countStat(best.value, kind, context.rule) } : null,
+    };
+  }
+
+  /** The overview's visitor figures for the period: visits, page views, pages per visit, the map and the top country. */
+  private visitorFigures(context: RequestContext, snapshot: MatomoSnapshot): VisitorFigures {
+    if (snapshot.status === "unavailable") {
+      return {
+        visits: sourceDown("count"),
+        pageViews: sourceDown("count"),
+        pagesPerVisit: sourceDown("decimal"),
+        topCountry: { status: "unavailable", key: null, label: null, reason: "source_down" },
+        map: { status: "unavailable", reason: "source_down", countries: [], unknown: null },
+      };
+    }
+
+    const firstDay = SOURCE_FIRST_DAY.matomo;
+    const range = context.period.current;
+    const kind = visitorKind(context);
+    const { visits, pageViews } = visitorSeries(snapshot.days, context.location);
+    const figures = {
+      visits: countOver(visits, range, firstDay, context.rule, kind),
+      pageViews: countOver(pageViews, range, firstDay, context.rule, kind),
+      pagesPerVisit: pagesPerVisit(pageViews, visits, range, firstDay, kind, context.rule),
+    };
+    if (range.to < firstDay) {
+      return {
+        ...figures,
+        topCountry: { status: "no_data", key: null, label: null },
+        map: { status: "no_data", countries: [], unknown: null },
+      };
+    }
+    const countries = countryBreakdown(snapshot.days, range, context.location, context.rule);
+    return {
+      ...figures,
+      topCountry: topItem(countries.countries, countries.total),
+      map: { status: "ok", countries: countries.map, unknown: countries.mapUnknown },
     };
   }
 

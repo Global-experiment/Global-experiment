@@ -4,7 +4,6 @@ import { CLOCK } from "../common/clock/clock.js";
 import { createTestApp, type TestApp } from "../testing/test-app.js";
 import { emptyDay, MATOMO_REPORTS, MatomoError, type MatomoDay, type MatomoReports } from "./matomo-reports.js";
 
-const LATER = { status: "unavailable", value: null, reason: "not_yet_available" };
 const now = new Date("2026-12-15T09:00:00Z");
 
 describe("public Statistics (HTTP): the Matomo source", () => {
@@ -23,13 +22,13 @@ describe("public Statistics (HTTP): the Matomo source", () => {
   };
   const overview = (app: TestApp) => request(app.app.getHttpServer()).get("/api/statistics?period=week").expect(200);
 
-  it("reports Matomo as current through today; the visitor figures stay not yet available until they're built", async () => {
+  it("reports Matomo as current through today, and the visitor figures read its rows", async () => {
     const app = await boot({
       fetchDays: async (range) => new Map<string, MatomoDay>([[range.to, { ...emptyDay(), summary: { nb_visits: 3 } }]]),
     });
     const res = await overview(app);
     expect(res.body.sources).toEqual({ matomo: { status: "ok", dataThrough: "2026-12-15" } });
-    expect(res.body.traffic.visits).toEqual({ ...LATER, unit: "count" });
+    expect(res.body.traffic.visits).toEqual({ status: "ok", value: 3, unit: "count" });
   });
 
   it("answers with Matomo unavailable, never an error, when Matomo fails", async () => {
@@ -40,6 +39,7 @@ describe("public Statistics (HTTP): the Matomo source", () => {
     });
     const res = await overview(app);
     expect(res.body.sources).toEqual({ matomo: { status: "unavailable", dataThrough: null } });
+    expect(res.body.traffic.visits).toEqual({ status: "unavailable", value: null, unit: "count", reason: "source_down" });
     expect(res.body.participation.feedbacks).toMatchObject({ status: "ok" });
   });
 });
