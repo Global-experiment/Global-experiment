@@ -65,7 +65,7 @@ export function poolBreakdown(input: BreakdownRow[], unknown: number, rule: Thre
   const sorted = [...input].sort(byValue);
   const rows = sorted.filter((row) => row.value === 0 || row.value >= rule.minGroup);
   let other = sorted.filter((row) => row.value > 0 && row.value < rule.minGroup).reduce((sum, row) => sum + row.value, 0);
-  const unknownShown = unknown === 0 || unknown >= rule.minGroup;
+  let unknownShown = unknown === 0 || unknown >= rule.minGroup;
   if (!unknownShown) other += unknown;
 
   // Anti-differencing: the smallest shown rows join a small Other until it can be shown.
@@ -74,6 +74,11 @@ export function poolBreakdown(input: BreakdownRow[], unknown: number, rule: Thre
     if (smallest === -1) break;
     other += rows[smallest]!.value;
     rows.splice(smallest, 1);
+  }
+  // No shown row is left to join it: Unknown joins instead, or "total − Unknown" would give the small Other away.
+  if (other > 0 && other < rule.minGroup && unknownShown && unknown > 0) {
+    other += unknown;
+    unknownShown = false;
   }
 
   return {

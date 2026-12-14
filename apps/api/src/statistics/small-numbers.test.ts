@@ -90,6 +90,13 @@ describe("poolBreakdown", () => {
     expect(large.other).toMatchObject({ status: "ok", value: 0 });
   });
 
+  it("moves a large Unknown into a small Other when no shown row is left to join it", () => {
+    const pooled = poolBreakdown(rows({ CH: 3 }), 12, breakdowns);
+    expect(pooled.rows).toEqual([]);
+    expect(pooled.other).toMatchObject({ status: "ok", value: 15 });
+    expect(pooled.unknown).toMatchObject(SUPPRESSED);
+  });
+
   it("keeps rows of 0 as 0 and never moves them into Other", () => {
     const pooled = poolBreakdown(rows({ Desktop: 25, Tablet: 0, Mobile: 6 }), 0, breakdowns);
     expect(pooled.rows.map((row) => [row.key, row.value])).toEqual([["Tablet", 0]]);
