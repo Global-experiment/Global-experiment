@@ -19,7 +19,7 @@ import type {
   StatisticsResponse,
   TopItem,
 } from "./statistics.contracts.js";
-import { STATISTICS } from "./statistics.definitions.js";
+import { firstDayOf, STATISTICS } from "./statistics.definitions.js";
 
 interface RequestContext {
   period: ResolvedPeriod;
@@ -88,7 +88,7 @@ export class StatisticsService {
   }
 
   detail(stat: DetailKey, query: StatisticsQuery): DetailResponse {
-    const context = this.context(query);
+    const context = this.context(query, firstDayOf(stat));
     const { current, previous } = context.period;
     const value = pending(stat);
     return {
@@ -103,7 +103,7 @@ export class StatisticsService {
   }
 
   list(list: ListKey, query: StatisticsQuery): ListResponse {
-    const context = this.context(query);
+    const context = this.context(query, firstDayOf(list));
     const value = pending(list);
     return {
       list,
@@ -117,8 +117,11 @@ export class StatisticsService {
     };
   }
 
-  /** The period for Zurich's today, after the checks that need today's date. */
-  private context(query: StatisticsQuery): RequestContext {
+  /**
+   * The period for Zurich's today, after the checks that need today's date. "All time" starts at `firstDay` (the
+   * statistic's source, or the earliest source for the overview); a custom period may start from the earliest one.
+   */
+  private context(query: StatisticsQuery, firstDay: string = STATISTICS_FIRST_DAY): RequestContext {
     const today = zurichDate(this.clock());
     let custom: DateRange | undefined;
     if (query.period === "custom" && query.from && query.to) {
@@ -128,7 +131,7 @@ export class StatisticsService {
       if (issues.length > 0) throw new ValidationFailedError(issues);
       custom = { from: query.from, to: query.to };
     }
-    const period = resolvePeriod(query.period, today, STATISTICS_FIRST_DAY, custom);
+    const period = resolvePeriod(query.period, today, firstDay, custom);
     const location = query.countries.length > 0 || query.regions.length > 0 ? { countries: query.countries, regions: query.regions } : null;
     return {
       period,
