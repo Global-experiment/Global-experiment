@@ -5,6 +5,7 @@ import type { AppConfig } from "../common/config/env.js";
 import { ValidationFailedError, type ValidationIssue } from "../common/errors/api-error.js";
 import type { SubmissionKind } from "../feedback/feedback.schema.js";
 import { bestWindow, countOver, type DailySeries } from "./daily-series.js";
+import { MatomoSource } from "./matomo-source.js";
 import { ParticipationRepository } from "./participation.repository.js";
 import { changePercent, resolvePeriod, topCandidates, type ResolvedPeriod } from "./periods.js";
 import { countStat, type ThresholdRule } from "./small-numbers.js";
@@ -59,6 +60,7 @@ export class StatisticsService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(STATISTICS_SCOPE) private readonly scope: ThresholdScope,
     private readonly participation: ParticipationRepository,
+    private readonly matomo: MatomoSource,
   ) {}
 
   async overview(query: StatisticsQuery): Promise<StatisticsResponse> {
@@ -67,12 +69,14 @@ export class StatisticsService {
     const submitted = (kind: SubmissionKind, series: Record<SubmissionKind, DailySeries> | null) =>
       series ? countOver(series[kind], context.period.current, SOURCE_FIRST_DAY.participation, context.rule) : NOT_BY_LOCATION;
     const series = context.location ? null : await this.participationSeries(context.today);
+    // The visitor figures read these rows from step B4 on; until then only the source's state is reported.
+    const { status, dataThrough } = await this.matomo.snapshot();
     return {
       period: context.periodDto,
       location: context.location,
       threshold: context.rule.minGroup,
       generatedAt: this.clock().toISOString(),
-      sources: { matomo: { status: "unavailable", dataThrough: null } },
+      sources: { matomo: { status, dataThrough } },
       map: { status: map.status, reason: map.reason, countries: [], unknown: null },
       traffic: {
         visits: pending("visits"),

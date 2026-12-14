@@ -219,13 +219,46 @@ describe("parseConfig — no Turnstile test keys in production", () => {
 
 describe("parseConfig — public Statistics", () => {
   it("withholds groups below 10 by default, and takes another size from the environment", () => {
-    expect(parseConfig({ ...base }).statistics).toEqual({ minGroup: 10 });
-    expect(parseConfig({ ...base, STATS_MIN_GROUP: "20" }).statistics).toEqual({ minGroup: 20 });
+    expect(parseConfig({ ...base }).statistics).toEqual({ minGroup: 10, matomo: null });
+    expect(parseConfig({ ...base, STATS_MIN_GROUP: "20" }).statistics).toEqual({ minGroup: 20, matomo: null });
   });
 
   it("refuses a size that would show every group", () => {
     expect(() => parseConfig({ ...base, STATS_MIN_GROUP: "1" })).toThrow(/STATS_MIN_GROUP/);
     expect(() => parseConfig({ ...base, STATS_MIN_GROUP: "ten" })).toThrow(/STATS_MIN_GROUP/);
+  });
+});
+
+describe("parseConfig — public Statistics' Matomo", () => {
+  const production = { ...base, NODE_ENV: "production", ADMIN_ALLOWED_ORIGINS: "https://example.org" };
+  const TOKEN = "0123456789abcdef0123456789abcdef"; // made up
+  const matomo = { MATOMO_API_URL: "https://stats.example.org/", MATOMO_SITE_ID: "1", MATOMO_TOKEN_AUTH: TOKEN };
+
+  it("is off without the three settings: the API starts and the Matomo figures are unavailable", () => {
+    expect(parseConfig({ ...production }).statistics.matomo).toBeNull();
+  });
+
+  it("reads the address (without a trailing slash), the site and the token", () => {
+    expect(parseConfig({ ...production, ...matomo }).statistics.matomo).toEqual({ url: "https://stats.example.org", siteId: 1, tokenAuth: TOKEN });
+  });
+
+  it("refuses a partial setup", () => {
+    expect(() => parseConfig({ ...production, MATOMO_API_URL: matomo.MATOMO_API_URL })).toThrow(
+      /MATOMO_API_URL: MATOMO_API_URL, MATOMO_SITE_ID and MATOMO_TOKEN_AUTH go together/,
+    );
+  });
+
+  it("refuses plain http in production, where the token travels to it, and allows it elsewhere", () => {
+    expect(() => parseConfig({ ...production, ...matomo, MATOMO_API_URL: "http://stats.example.org" })).toThrow(/MATOMO_API_URL: must be https in production/);
+    expect(parseConfig({ ...base, ...matomo, MATOMO_API_URL: "http://127.0.0.1:8081" }).statistics.matomo?.url).toBe("http://127.0.0.1:8081");
+  });
+
+  it("refuses a token that isn't a Matomo token, without ever printing it", () => {
+    const wrong = "not-a-token-but-a-secret-value";
+    const parse = () => parseConfig({ ...production, ...matomo, MATOMO_TOKEN_AUTH: wrong });
+    expect(parse).toThrow(/MATOMO_TOKEN_AUTH: must be a Matomo token/);
+    expect(parse).not.toThrow(new RegExp(wrong));
+    expect(() => parseConfig({ ...production, ...matomo, MATOMO_SITE_ID: "0" })).toThrow(/MATOMO_SITE_ID/);
   });
 });
 

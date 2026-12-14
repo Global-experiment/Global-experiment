@@ -175,6 +175,16 @@ const envSchema = z
      * count from 1 to one less is withheld, so no small group can be singled out.
      */
     STATS_MIN_GROUP: z.coerce.number().int().min(2).max(1_000).default(10),
+    /**
+     * Public Statistics: the Matomo the visitor figures are read from, server-side only. All three or none; without
+     * them every Matomo figure is unavailable and the API runs as usual. The token is a view-only user's.
+     */
+    MATOMO_API_URL: z.url({ protocol: /^https?$/ }).optional(),
+    MATOMO_SITE_ID: z.coerce.number().int().min(1).optional(),
+    MATOMO_TOKEN_AUTH: z
+      .string()
+      .regex(/^[0-9a-f]{32}$/, "must be a Matomo token (32 hexadecimal characters)")
+      .optional(),
   })
   .transform((env, context) => {
     const production = env.NODE_ENV === "production";
@@ -228,6 +238,13 @@ const envSchema = z
       for (const key of ["STRIPE_WEBHOOK_SECRET", "PUBLIC_SITE_URL", "WEB_INTERNAL_URL", "REVALIDATE_SECRET"] as const) {
         if (!env[key]) context.addIssue({ code: "custom", path: [key], message: "is required in production when Stripe is configured" });
       }
+    }
+    const matomoSet = [env.MATOMO_API_URL, env.MATOMO_SITE_ID, env.MATOMO_TOKEN_AUTH].filter((value) => value !== undefined).length;
+    if (matomoSet > 0 && matomoSet < 3) {
+      context.addIssue({ code: "custom", path: ["MATOMO_API_URL"], message: "MATOMO_API_URL, MATOMO_SITE_ID and MATOMO_TOKEN_AUTH go together" });
+    }
+    if (production && env.MATOMO_API_URL && new URL(env.MATOMO_API_URL).protocol !== "https:") {
+      context.addIssue({ code: "custom", path: ["MATOMO_API_URL"], message: "must be https in production (the token is sent to it)" });
     }
     const id = (value: string | undefined) => (value ? value : undefined);
     return {
@@ -296,7 +313,14 @@ const envSchema = z
         checkout: env.DONATIONS_CHECKOUT,
         defaultCurrency: env.DONATIONS_DEFAULT_CURRENCY,
       },
-      statistics: { minGroup: env.STATS_MIN_GROUP },
+      statistics: {
+        minGroup: env.STATS_MIN_GROUP,
+        /** Null when Matomo isn't configured: every Matomo figure is then unavailable. */
+        matomo:
+          env.MATOMO_API_URL && env.MATOMO_SITE_ID && env.MATOMO_TOKEN_AUTH
+            ? { url: env.MATOMO_API_URL.replace(/\/+$/, ""), siteId: env.MATOMO_SITE_ID, tokenAuth: env.MATOMO_TOKEN_AUTH }
+            : null,
+      },
     };
   });
 

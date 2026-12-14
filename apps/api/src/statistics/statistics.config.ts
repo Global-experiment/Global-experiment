@@ -30,5 +30,13 @@ export const SOURCE_FIRST_DAY: Record<StatisticSource, string> = { matomo: "2026
  */
 export const STATISTICS_FIRST_DAY = "2026-12-01";
 
+/**
+ * Matomo, server-side only (plan c): a request's time limit, the pause after a failure, and how often the recent days
+ * (today and yesterday, still being archived) are fetched again. Earlier days are kept once fetched.
+ */
+export const MATOMO_TIMEOUT_MS = 5_000;
+export const MATOMO_BACKOFF_MS = 60_000;
+export const MATOMO_REFRESH_MS = 15 * 60_000;
+
 /** Per client IP: generous for a person browsing the sheets, tight for a script. */
 export const STATISTICS_LIMIT = { default: { limit: 60, ttl: 60_000 } };

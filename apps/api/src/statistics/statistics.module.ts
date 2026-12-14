@@ -1,7 +1,11 @@
 import { Controller, Get, Module, Param, Query } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
+import { APP_CONFIG } from "../common/config/config.module.js";
+import type { AppConfig } from "../common/config/env.js";
 import { NotFoundError } from "../common/errors/api-error.js";
 import { ZodValidationPipe } from "../common/validation/zod-validation.pipe.js";
+import { HttpMatomoReports, MATOMO_REPORTS, type MatomoReports } from "./matomo-reports.js";
+import { MatomoSource } from "./matomo-source.js";
 import { ParticipationRepository } from "./participation.repository.js";
 import { STATISTICS_LIMIT, STATISTICS_SCOPE, THRESHOLD_SCOPE } from "./statistics.config.js";
 import { DetailParam, ListParam, StatisticsQuery, type DetailResponse, type ListResponse, type StatisticsResponse } from "./statistics.contracts.js";
@@ -41,6 +45,17 @@ export class StatisticsController {
 
 @Module({
   controllers: [StatisticsController],
-  providers: [StatisticsService, ParticipationRepository, { provide: STATISTICS_SCOPE, useValue: THRESHOLD_SCOPE }],
+  providers: [
+    StatisticsService,
+    ParticipationRepository,
+    MatomoSource,
+    { provide: STATISTICS_SCOPE, useValue: THRESHOLD_SCOPE },
+    // Null without the three MATOMO_* settings: every Matomo figure is then unavailable.
+    {
+      provide: MATOMO_REPORTS,
+      inject: [APP_CONFIG],
+      useFactory: (config: AppConfig): MatomoReports | null => (config.statistics.matomo ? new HttpMatomoReports(config.statistics.matomo) : null),
+    },
+  ],
 })
 export class StatisticsModule {}
