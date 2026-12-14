@@ -33,6 +33,9 @@ export const REDACTED_PATHS = [
   "*.apiKey",
   "*.secretKey",
   "*.webhookSecret",
+  // The public Statistics' Matomo token (config and request body).
+  "*.tokenAuth",
+  "*.token_auth",
   'req.headers["stripe-signature"]',
   "*.databaseUrl",
   "*.email",
