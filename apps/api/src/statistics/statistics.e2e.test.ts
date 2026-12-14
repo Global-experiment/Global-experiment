@@ -4,6 +4,8 @@ import { CLOCK } from "../common/clock/clock.js";
 import { createTestApp, type TestApp } from "../testing/test-app.js";
 
 const LATER = { status: "unavailable", value: null, reason: "not_yet_available" };
+// No Matomo is configured in these tests: the visitor figures say their source is down.
+const DOWN = { status: "unavailable", value: null, reason: "source_down" };
 
 describe("public Statistics (HTTP)", () => {
   let t: TestApp;
@@ -25,15 +27,18 @@ describe("public Statistics (HTTP)", () => {
       threshold: 10,
       generatedAt: "2026-12-14T09:00:00.000Z",
       sources: { matomo: { status: "unavailable", dataThrough: null } },
-      map: { status: "unavailable", reason: "not_yet_available", countries: [], unknown: null },
+      map: { status: "unavailable", reason: "source_down", countries: [], unknown: null },
       traffic: {
-        visits: { ...LATER, unit: "count" },
-        pageViews: { ...LATER, unit: "count" },
-        pagesPerVisit: { ...LATER, unit: "decimal" },
+        visits: { ...DOWN, unit: "count" },
+        pageViews: { ...DOWN, unit: "count" },
+        pagesPerVisit: { ...DOWN, unit: "decimal" },
         uniqueVisitors: LATER,
         returningVisits: LATER,
       },
-      context: { topCountry: { status: "unavailable", key: null, label: null, reason: "not_yet_available" } },
+      context: {
+        topCountry: { status: "unavailable", key: null, label: null, reason: "source_down" },
+        topLanguage: { status: "unavailable", key: null, label: null, reason: "not_yet_available" },
+      },
       participation: {
         waitlist: { status: "no_data", value: null, unit: "count", reason: "not_collected" },
         // Counted from the submissions (none in this database).
@@ -112,9 +117,9 @@ describe("public Statistics (HTTP)", () => {
   });
 
   it("answers a detail sheet with the period and the one before it", async () => {
-    const res = await get("/api/statistics/page-views/detail?period=week").expect(200);
+    const res = await get("/api/statistics/unique-visitors/detail?period=week").expect(200);
     expect(res.body).toEqual({
-      stat: "page-views",
+      stat: "unique-visitors",
       period: { kind: "week", from: "2026-12-14", to: "2026-12-14", timezone: "Europe/Zurich" },
       location: null,
       threshold: 10,
@@ -126,8 +131,15 @@ describe("public Statistics (HTTP)", () => {
   });
 
   it("answers a list sheet with no rows until the list is built", async () => {
-    const res = await get("/api/statistics/countries/list?period=year").expect(200);
-    expect(res.body).toMatchObject({ list: "countries", period: { kind: "year", from: "2026-01-01" }, total: LATER, rows: [], other: LATER, unknown: LATER });
+    const res = await get("/api/statistics/languages/list?period=year").expect(200);
+    expect(res.body).toMatchObject({ list: "languages", period: { kind: "year", from: "2026-01-01" }, total: LATER, rows: [], other: LATER, unknown: LATER });
+  });
+
+  it("answers the visitor figures as source down when Matomo isn't configured", async () => {
+    const detail = await get("/api/statistics/visits/detail?period=week").expect(200);
+    expect(detail.body).toMatchObject({ current: { ...DOWN, unit: "count", changePercent: null }, previous: { ...DOWN, unit: "count" }, top: null });
+    const list = await get("/api/statistics/countries/list").expect(200);
+    expect(list.body).toMatchObject({ total: { ...DOWN, unit: "count" }, rows: [], other: DOWN, unknown: DOWN });
   });
 
   it("answers 404 for an unknown statistic or list, and for a list asked as a detail", async () => {
