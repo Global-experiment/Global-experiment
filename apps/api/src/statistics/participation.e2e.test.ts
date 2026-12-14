@@ -37,7 +37,10 @@ describe("public Statistics: feedbacks and issues submitted", () => {
     t = await createTestApp({}, [{ provide: CLOCK, useValue: () => now }]);
     await seed(t, [
       { submittedKind: "feedback", at: "2026-12-01T10:00:00Z" },
+      // Archived (how a record is removed): never counted, in any total, sheet or best period.
       { submittedKind: "feedback", at: "2026-12-02T10:00:00Z", archived: true },
+      { submittedKind: "issue", at: "2026-12-02T11:00:00Z", archived: true },
+      { submittedKind: "feedback", at: "2026-12-03T10:00:00Z" },
       // Sent as a feedback, then reclassified as an issue by an admin: still a feedback submitted.
       { submittedKind: "feedback", kind: "issue", at: "2026-12-08T10:00:00Z" },
       // 23:30 UTC in winter is 00:30 the next day in Zurich.
@@ -50,9 +53,20 @@ describe("public Statistics: feedbacks and issues submitted", () => {
     await t.close();
   });
 
-  it("counts by the kind the visitor sent, archived and reclassified submissions included", async () => {
+  it("counts by the kind the visitor sent, reclassified submissions included", async () => {
     const res = await get("/api/statistics?period=month");
     expect(res.body.participation).toMatchObject({ feedbacks: ok(4), issues: ok(2) });
+  });
+
+  it("leaves archived submissions out of the totals, the detail sheets and the best period", async () => {
+    // 2 December holds only archived submissions.
+    const day = await get("/api/statistics/feedbacks/detail?period=custom&from=2026-12-02&to=2026-12-02");
+    expect(day.body.current).toMatchObject(ok(0));
+    expect((await get("/api/statistics/issues/detail?period=custom&from=2026-12-02&to=2026-12-02")).body.current).toMatchObject(ok(0));
+    // The best single day for issues is still 8 December (1), not 2 December.
+    expect((await get("/api/statistics/issues/detail?period=today")).body.top).toEqual({ from: "2026-12-08", to: "2026-12-08", ...ok(1) });
+    // The week of 1 December: 1 and 3 December, without the archived 2 December.
+    expect((await get("/api/statistics/feedbacks/detail?period=week")).body.top).toMatchObject({ from: "2026-12-01", to: "2026-12-06", ...ok(2) });
   });
 
   it("counts on Zurich's calendar days", async () => {
