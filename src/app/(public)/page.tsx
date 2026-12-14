@@ -10,7 +10,7 @@ import { HomeView } from "@/modules/home/ui/HomeView";
 
 /**
  * figma.pdf p1 (mobile, 2026-09-24 export): 44px identity row, 16px
- * centered tagline, a full-width 40px "Join waitlist" row, a 2×2 grid of
+ * centered tagline, a full-width 40px "Join waitlist" row, a two-column grid of
  * 40px outlined actions (8px gaps), then 24px straight into the
  * left-aligned sections — the earlier rule under the grid is gone in this
  * export. The sticky bottom CTA is mobile-only: the client asked for it to

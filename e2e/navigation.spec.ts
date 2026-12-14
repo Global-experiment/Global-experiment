@@ -9,7 +9,7 @@ test.describe("No CSP violations or hydration failures on any page", () => {
   // silently broke client-side hydration site-wide (see ADR 010).
   // `curl`-based verification cannot catch this class of bug — it never
   // executes JavaScript.
-  for (const path of ["/", "/documentation", "/waitlist", "/contribute", "/donate", "/treasury", "/feedback", "/issue"]) {
+  for (const path of ["/", "/documentation", "/statistics", "/waitlist", "/contribute", "/donate", "/treasury", "/feedback", "/issue"]) {
     test(`${path} has zero console errors and hydrates successfully`, async ({ page }) => {
       const errors: string[] = [];
       page.on("console", (msg) => {
@@ -58,10 +58,10 @@ test.describe("Home navigation", () => {
     await expect(page.locator("button[disabled]")).toHaveCount(0);
   });
 
-  test("the action grid follows the 2026-09-24 Figma: full-width Join waitlist, then Documentation, Treasury, Contribute, Donate", async ({ page }) => {
+  test("the action grid: full-width Join waitlist, then Documentation, Statistics, Treasury, Contribute, Donate", async ({ page }) => {
     await page.goto("/");
     const labels = await page.getByRole("navigation", { name: "Main" }).getByRole("link").allInnerTexts();
-    expect(labels.map((l) => l.trim())).toEqual(["Join waitlist", "Documentation", "Treasury", "Contribute", "Donate"]);
+    expect(labels.map((l) => l.trim())).toEqual(["Join waitlist", "Documentation", "Statistics", "Treasury", "Contribute", "Donate"]);
   });
 
   test("mobile: the sticky Join waitlist bar is shown and navigates to /waitlist", async ({ page }) => {
