@@ -82,6 +82,7 @@ tables.
 | **Audit / History** | Who changed what, when; before/after; comments and views | `audit_events`, `record_comments`, `record_views` | written by every module's service; `/api/admin/history/*` | History; History panel on record pages | none | — (used by all) |
 | **Imports** | People and Organizations only, from CSV (ADR 016): column and value matching, check, import, report | `import_runs` | `/api/admin/imports/*` | People / Organizations → More options → Import CSV; Imports page; report pages | none | Directory |
 | **Feedbacks and issues** | What visitors send from Send feedback and Report issue; the admins qualify it: kind, feedback or issue type, expertise, status, significance score, decision comment; the AI qualification suggests (ADR 025, off by default) | `submissions`, `submission_types`, `submission_statuses`, `submission_type_links`, `submission_expertise`, `submission_qualifications`, `submission_expertise_suggestions` (§6) | public `/api/feedback/*` (bot check, ADR 023), `/api/admin/feedback` | Feedbacks and issues (list, record); every History event's ⋮ menu | `/feedback`, `/issue` | Taxonomy, Audit |
+| **Public statistics** | Aggregate visitor and participation figures for the public, with the small-number rule (ADR [026](./decisions/026-public-statistics.md)); visitor figures from Matomo, consent-only | none (reads `submissions`; Matomo's daily reports, cached in memory) | public `/api/statistics`, `/api/statistics/:stat/detail`, `/api/statistics/:list/list` | none | the "Data collection" banner on public pages; `/statistics` (next) | Feedbacks and issues |
 | **Settings** | Typed settings and feature flags with environment defaults | `settings` | read by the modules; public donation config | none yet (changed by the owner outside the admin) | Donate page reads public flags | — |
 
 **Planned** (not in the admin menu until they are live, ADR 024; order in
@@ -581,7 +582,7 @@ only, validated at startup).
 | **Wise** | Treasury (later) | read | Balance and statement sync into `treasury_entries` (`source = wise`), then payouts in v1.0. Not in v0.1 unless asked. |
 | **Stalwart** | Messages, Emails, Waitlist | both | JMAP inbound, SMTP outbound. |
 | **AI provider** (Anthropic, Q12) | Feedback and issues | out | The AI qualification (ADR 025), behind `QualificationProvider`; off unless `AI_QUALIFICATION_ENABLED`. |
-| **Analytics** (Plausible or Matomo, **Q13**) | Analytics page | read | The admin page reads the tool's stats API; the site loads its script. |
+| **Matomo** (self-hosted) | Public statistics; Analytics page later | read | The API reads daily reports as a view-only user, token server-side only (ADR 026); public pages load the tracker only after the visitor accepts the "Data collection" banner, never on admin pages. |
 
 ## 5. Deployment and operations
 

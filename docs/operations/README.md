@@ -57,5 +57,7 @@ contributor: `npm run setup` gives every machine its own local values
 ## Also here
 
 - [stripe.md](stripe.md) — how donations connect to Stripe
+- [statistics.md](statistics.md) — the public statistics' settings, Matomo
+  token and archiving
 - [github-collaboration.md](github-collaboration.md) — the rules GitHub
   enforces on `main` and `develop` (ruleset "Secu", applied 2026-11-09)
