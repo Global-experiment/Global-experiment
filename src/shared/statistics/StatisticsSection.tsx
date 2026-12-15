@@ -22,8 +22,8 @@ export function StatisticsSection({ title, description, tiles, onOpen }: { title
       <h2 id={`statistics-${tiles[0]!.id}-section`} className="text-body font-bold text-text-primary">
         {title}
       </h2>
-      <p className="mt-1 text-body text-text-primary">{description}</p>
-      <div className="mt-3 grid grid-cols-3 gap-x-2 gap-y-4">
+      <p className="mt-1 text-meta text-text-primary">{description}</p>
+      <div className="mt-3 grid grid-cols-3 gap-y-4">
         {tiles.map((tile) => (
           <button
             key={tile.id}
@@ -33,7 +33,7 @@ export function StatisticsSection({ title, description, tiles, onOpen }: { title
             className={`flex min-w-0 cursor-pointer flex-col items-start rounded-control text-left text-body ${focusRing}`}
           >
             <CellText cell={tile.cell} className="break-words" />
-            <span className={`mt-1 text-text-muted ${tile.top ? "underline underline-offset-2" : ""}`}>{tile.label}</span>
+            <span className={`mt-1 whitespace-nowrap text-meta text-text-muted ${tile.top ? "underline underline-offset-2" : ""}`}>{tile.label}</span>
           </button>
         ))}
       </div>

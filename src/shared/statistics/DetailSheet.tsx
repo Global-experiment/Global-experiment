@@ -36,14 +36,14 @@ export function DetailSheet({
   return (
     <Sheet open={open} onClose={onClose} ariaLabel={title}>
       {columns.length > 0 ? (
-        <div className="grid grid-cols-3 gap-x-2">
+        <div className="grid grid-cols-3">
           {columns.map((column) => (
             <div key={column.label} className="min-w-0 text-body">
               <p className="flex flex-wrap items-baseline gap-x-1">
                 <CellText cell={column.cell} />
                 {column.after ? <span className="text-meta text-text-muted">{column.after}</span> : null}
               </p>
-              <p className="mt-1 text-text-muted">{column.label}</p>
+              <p className="mt-1 whitespace-nowrap text-meta text-text-muted">{column.label}</p>
             </div>
           ))}
         </div>
