@@ -41,9 +41,9 @@ describe("public Statistics (HTTP)", () => {
       },
       participation: {
         waitlist: { status: "no_data", value: null, unit: "count", reason: "not_collected" },
-        // Counted from the submissions (none in this database).
-        feedbacks: { status: "ok", value: 0, unit: "count" },
-        issues: { status: "ok", value: 0, unit: "count" },
+        // Counted from the submissions from 18 December 2026: this month ends before it.
+        feedbacks: { status: "no_data", value: null, unit: "count" },
+        issues: { status: "no_data", value: null, unit: "count" },
       },
       treasury: {
         balance: { status: "no_data", unit: "chf", reason: "wise_not_connected" },
@@ -69,12 +69,12 @@ describe("public Statistics (HTTP)", () => {
   });
 
   it("starts all time on the earliest source's first day on the overview, and on each statistic's own source in a sheet", async () => {
-    expect((await get("/api/statistics?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-01", to: "2026-12-14" });
+    expect((await get("/api/statistics?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-08", to: "2026-12-14" });
     expect((await get("/api/statistics/visits/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-08" });
     expect((await get("/api/statistics/countries/list?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-08" });
-    expect((await get("/api/statistics/feedbacks/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-01" });
-    expect((await get("/api/statistics/issues/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-01" });
-    expect((await get("/api/statistics/expenses/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-01" });
+    expect((await get("/api/statistics/feedbacks/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-18" });
+    expect((await get("/api/statistics/issues/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-18" });
+    expect((await get("/api/statistics/expenses/detail?period=all").expect(200)).body.period).toMatchObject({ from: "2026-12-08" });
   });
 
   it("uses Zurich's date, not the server's, across the summer-time changes", async () => {
@@ -92,7 +92,7 @@ describe("public Statistics (HTTP)", () => {
       ["period=custom&from=2026-12-09", "to"],
       ["period=custom&from=2026-12-10&to=2026-12-09", "to"],
       ["period=custom&from=2026-12-09&to=2026-12-15", "to"],
-      ["period=custom&from=2026-11-30&to=2026-12-09", "from"],
+      ["period=custom&from=2026-12-07&to=2026-12-09", "from"],
       ["period=custom&from=2026-02-30&to=2026-12-09", "from"],
       ["countries=CHE", "countries.0"],
       ["regions=mars", "regions.0"],

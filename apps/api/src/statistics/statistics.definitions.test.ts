@@ -10,8 +10,8 @@ describe("first day of data", () => {
   it("follows each statistic's source", () => {
     expect(firstDayOf("visits")).toBe("2026-12-08");
     expect(firstDayOf("emissions")).toBe("2026-12-08");
-    expect(firstDayOf("feedbacks")).toBe("2026-12-01");
-    expect(firstDayOf("issues")).toBe("2026-12-01");
+    expect(firstDayOf("feedbacks")).toBe("2026-12-18");
+    expect(firstDayOf("issues")).toBe("2026-12-18");
     expect(firstDayOf("median-expense")).toBe(STATISTICS_FIRST_DAY);
   });
 });

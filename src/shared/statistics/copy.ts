@@ -2,8 +2,7 @@ import type { ShippedDetail } from "./shipped";
 
 /**
  * The Statistics page's text (Statistics.pdf, the pages used on 18 December 2026). Section descriptions name only
- * what is shown; the feedback and issue explanations say that a submission the team removes (archives) no longer
- * counts (decision of 2026-12-14).
+ * what is shown.
  */
 export const STATISTICS_COPY = {
   pageTitle: "Statistics",
@@ -56,11 +55,11 @@ export const STATISTICS_COPY = {
     },
     feedbacks: {
       title: "Feedbacks submitted",
-      body: "Counts submissions that visitors originally sent as feedback. A submission still counts here if reviewers later classify it as an issue. A submission the team removes no longer counts.",
+      body: "Counts submissions that visitors originally sent as feedback. A submission still counts here if reviewers later classify it as an issue or discard it.",
     },
     issues: {
       title: "Issues submitted",
-      body: "Counts submissions that visitors originally reported as issues. Two reports about the same problem count twice. A report still counts if reviewers later classify it as feedback; one the team removes no longer counts.",
+      body: "Counts submissions that visitors originally reported as issues. Two reports about the same problem count twice, and both remain in the count regardless of the review outcome.",
     },
   } satisfies Record<ShippedDetail, { title: string; body: string }>,
   countries: {

@@ -19,16 +19,17 @@ export const STATISTICS_SCOPE = Symbol("STATISTICS_SCOPE");
 export type StatisticSource = "matomo" | "participation";
 
 /**
- * Each source's first day of data (the maintainer, 2026-12-14): "All time" for a statistic starts at its source's
- * first day. Matomo was installed on 8 Dec; the public feedback and issue forms were released on 1 Dec.
+ * Each source's first day of data: "All time" for a statistic starts at its source's first day, and a period that ends
+ * before it is "no data". Matomo was installed on 8 Dec 2026. Feedbacks and issues count from the public statistics
+ * release on 18 Dec 2026: the submissions before it are release tests (the association, 2026-12-16).
  */
-export const SOURCE_FIRST_DAY: Record<StatisticSource, string> = { matomo: "2026-12-08", participation: "2026-12-01" };
+export const SOURCE_FIRST_DAY: Record<StatisticSource, string> = { matomo: "2026-12-08", participation: "2026-12-18" };
 
 /**
  * The earliest source's first day: where "All time" starts on the overview and for a statistic without a source yet,
  * and the earliest start of a custom period.
  */
-export const STATISTICS_FIRST_DAY = "2026-12-01";
+export const STATISTICS_FIRST_DAY = "2026-12-08";
 
 /**
  * Matomo, server-side only (plan c): a request's time limit, the pause after a failure, and how often the recent days

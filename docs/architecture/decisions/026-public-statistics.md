@@ -6,6 +6,9 @@ Accepted — 2026-12-15 (public Statistics, first release). Applies to the
 public `GET /api/statistics` routes, the consent banner on public pages and
 the Matomo instance the visitor figures come from.
 
+Amended 2026-12-16: archived submissions count; feedbacks and issues start on
+18 December 2026.
+
 ## Context
 
 The association publishes statistics about the experiment: visits, page
@@ -33,7 +36,9 @@ participant, and without tracking anyone who hasn't agreed to it.
 - **Participation figures** (feedbacks and issues submitted) are counted from
   the submissions table, per Zurich calendar day, by the kind the visitor sent
   (an admin's reclassification doesn't move them). **Archived submissions
-  don't count:** archiving is how a record is removed (ADR 017).
+  count too:** records are archived, never deleted (ADR 017), and a
+  submission stays submitted. Separating ongoing from archived submissions
+  comes later.
 - The **public routes** return aggregates only: no row-level data, no
   personal data. They are rate-limited per client.
 - Every statistic of the full list is in the answer from the start. One that
@@ -80,10 +85,10 @@ participant, and without tracking anyone who hasn't agreed to it.
 ### Start dates per source
 
 - Each source has its own first day of data: **Matomo on 8 December 2026**
-  (installed), **feedbacks and issues on 1 December 2026** (the Feedbacks
-  release).
+  (installed), **feedbacks and issues on 18 December 2026** (the public
+  statistics release; the submissions before it are release tests).
 - "All time" for a statistic starts at its own source's first day; the
-  overview, and a custom period, start at the earliest one.
+  overview, and a custom period, start at the earliest one (8 December 2026).
 - A period that ends before a source's first day answers **no data**, not 0:
   nothing was recorded then.
 - Periods are Zurich calendar days. The change % compares the same elapsed
