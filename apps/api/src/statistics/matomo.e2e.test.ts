@@ -40,6 +40,7 @@ describe("public Statistics (HTTP): the Matomo source", () => {
     const res = await overview(app);
     expect(res.body.sources).toEqual({ matomo: { status: "unavailable", dataThrough: null } });
     expect(res.body.traffic.visits).toEqual({ status: "unavailable", value: null, unit: "count", reason: "source_down" });
-    expect(res.body.participation.feedbacks).toMatchObject({ status: "ok" });
+    // Feedbacks don't depend on Matomo: "no data" only because this month ends before their first day (18 December).
+    expect(res.body.participation.feedbacks).toEqual({ status: "no_data", value: null, unit: "count" });
   });
 });
