@@ -2,6 +2,10 @@
 
 Status: **decided and built** for the Directory and the Taxonomy
 (migrations 0000–0005); **proposed** (2026-10-15) for every other module.
+**Amended 2026-12-18:** Treasury, CMS, Feedback and issues, Services and
+access grants, Accounts and roles, and the Audit log are built too
+(migrations 0006–0025); each section says what is built. The Waitlist and
+Messages and emails (§7–8) are still proposals.
 Architecture: [overview.md](./overview.md). Build order:
 [roadmap.md](./roadmap.md). Client decisions referenced as **Qn** are
 listed in [roadmap.md §5](./roadmap.md#5-open-questions-for-the-client);

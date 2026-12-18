@@ -1,6 +1,7 @@
 # Global Experiment — Architecture overview (v0.1, v1.0-ready)
 
-Status: **current** (updated 2026-11-19, OPS-104). First written on
+Status: **current** (updated 2026-11-19, OPS-104; amended 2026-12-18:
+migrations to 0025, the Statistics page live, the bot check is Turnstile). First written on
 2026-10-15; it replaced the M1 overview, which predated the NestJS API and
 the admin. Decisions with real trade-offs stay in
 [`decisions/`](./decisions/) (ADRs); the database is specified in
@@ -11,7 +12,7 @@ document never assumes an answer to those.
 
 **Sources of truth:**
 
-- **The code:** migrations 0000–0018, the NestJS modules and the admin. The
+- **The code:** migrations 0000–0025, the NestJS modules and the admin. The
   code wins over this document; a difference is a documentation bug.
 - **Notion "0.1 native"** (read 2026-10-15): Treasury, Feedbacks and
   issues, Services, Access grants, Documentation, People, Organizations,
@@ -82,7 +83,7 @@ tables.
 | **Audit / History** | Who changed what, when; before/after; comments and views | `audit_events`, `record_comments`, `record_views` | written by every module's service; `/api/admin/history/*` | History; History panel on record pages | none | — (used by all) |
 | **Imports** | People and Organizations only, from CSV (ADR 016): column and value matching, check, import, report | `import_runs` | `/api/admin/imports/*` | People / Organizations → More options → Import CSV; Imports page; report pages | none | Directory |
 | **Feedbacks and issues** | What visitors send from Send feedback and Report issue; the admins qualify it: kind, feedback or issue type, expertise, status, significance score, decision comment; the AI qualification suggests (ADR 025, off by default) | `submissions`, `submission_types`, `submission_statuses`, `submission_type_links`, `submission_expertise`, `submission_qualifications`, `submission_expertise_suggestions` (§6) | public `/api/feedback/*` (bot check, ADR 023), `/api/admin/feedback` | Feedbacks and issues (list, record); every History event's ⋮ menu | `/feedback`, `/issue` | Taxonomy, Audit |
-| **Public statistics** | Aggregate visitor and participation figures for the public, with the small-number rule (ADR [026](./decisions/026-public-statistics.md)); visitor figures from Matomo, consent-only | none (reads `submissions`; Matomo's daily reports, cached in memory) | public `/api/statistics`, `/api/statistics/:stat/detail`, `/api/statistics/:list/list` | none | the "Data collection" banner on public pages; `/statistics` (next) | Feedbacks and issues |
+| **Public statistics** | Aggregate visitor and participation figures for the public, with the small-number rule (ADR [026](./decisions/026-public-statistics.md)); visitor figures from Matomo, consent-only | none (reads `submissions`; Matomo's daily reports, cached in memory) | public `/api/statistics`, `/api/statistics/:stat/detail`, `/api/statistics/:list/list` | none | the "Data collection" banner on public pages; `/statistics` (live since 2026-12-17) | Feedbacks and issues |
 | **Settings** | Typed settings and feature flags with environment defaults | `settings` | read by the modules; public donation config | none yet (changed by the owner outside the admin) | Donate page reads public flags | — |
 
 **Planned** (not in the admin menu until they are live, ADR 024; order in
@@ -596,7 +597,7 @@ only, validated at startup).
   module ships, a mail server. Configuration only from the server's
   environment files, outside the repository.
 - **Migrations:** Drizzle SQL files, generated from the schema files and
-  reviewed in the pull request. Production is at **0018**; the list is in
+  reviewed in the pull request. Production is at **0025** (2026-12-18); the list is in
   data-model §14. They are applied explicitly on release (`db:migrate` with
   the production environment), with both services stopped, after a
   verified backup, and rehearsed on a copy of production first. See
@@ -627,8 +628,9 @@ Owner/admin sessions as in ADR [014](./decisions/014-owner-admin-authentication.
 (server-side sessions, HttpOnly cookies, CSRF origin check, login
 throttling). Public write endpoints (submissions, waitlist, checkout) are
 rate-limited per IP, size-limited, validated with Zod, and protected
-against bots (honeypot field + the AI bot score; a CAPTCHA only if
-abuse appears). Stripe webhooks are verified by signature on the raw body.
+against bots (Cloudflare Turnstile on the feedback and issue forms, ADR
+[023](./decisions/023-bot-check-on-public-forms.md); there is no honeypot
+field). Stripe webhooks are verified by signature on the raw body.
 The database user of the API has no superuser rights; the audit table is
 append-only for it.
 
@@ -646,4 +648,4 @@ Today's design leaves these seams, so nothing is reworked:
 | **Donor identity** (named donations, "recurring donation since …") | Donations have no donor columns | A nullable `donor_account_id` on `treasury_entries` once accounts exist and the donor opts in; anonymous stays the default. |
 | **Wise sync and payouts** | `treasury_entries.source = wise`, unique `(source, external_transaction_id)` | A Wise adapter writes entries idempotently; payouts get their own table linked to expense entries. |
 | **Participation** (dailies, votes, comments) and **governance** (proposals, roadmap) | Feedback `Roadmap item` status; CMS revisions; audit log | New modules with their own tables; feedback can link to roadmap items. |
-| **Public statistics** | Treasury summary endpoint, analytics integration | A Statistics page reading the same public endpoints. |
+| **Public statistics** | Built (2026-12-17): the public Statistics page, ADR [026](./decisions/026-public-statistics.md) | Further figures read the same public endpoints. |

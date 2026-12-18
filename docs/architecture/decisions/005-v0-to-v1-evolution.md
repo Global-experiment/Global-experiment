@@ -4,6 +4,8 @@
 
 Accepted
 
+**Amended (2026-12-18):** the folders named below changed with ADR [013](./013-nestjs-native-api.md). Tables are defined in each API module's `*.schema.ts` (`apps/api/src/<module>/`) and migrations live in `apps/api/drizzle/`; there is no `src/db/` or `src/integrations/`. Some tables this ADR deferred now exist because a module needed them (for example `audit_events`, for History). The principle holds: nothing is built before a real module needs it. The text below is kept as the record.
+
 ## Context
 
 v0.1 is an information/operational foundation release. v1 is a much larger

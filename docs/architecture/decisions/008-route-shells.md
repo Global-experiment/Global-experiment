@@ -4,6 +4,8 @@
 
 Accepted
 
+**Superseded (2026-12-18):** Donate (Stripe Checkout), Treasury (read from the API), Feedback and Issue (sent to the API, ADR [023](./023-bot-check-on-public-forms.md)) are live features; the placeholder figures are gone. Only `/waitlist` still uses `InertActionNotice`, so the scaffold rule below applies to that page alone. The text below is kept as the record.
+
 ## Context
 
 The client needs to navigate the full Home information architecture during

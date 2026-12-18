@@ -4,6 +4,8 @@
 
 Accepted
 
+**Amended (2026-12-18):** one exception exists. The Documentation index has a loading skeleton (`src/app/(public)/documentation/(index)/loading.tsx`, asked for by the client); its comment records the trade-off (in one rare case an error on that page is reported under a 200). The article and history routes keep no Suspense boundary and their exact status codes.
+
 **Note (2026-11-06):** since 2026-11-05 Home and Documentation are native (ADR [020](./020-native-home-and-documentation.md)): the website reads them from the API, and nothing reads Notion at runtime. The status-code rule still holds; a failure now comes from the API, not Notion. The text below is kept as the record.
 
 ## Context

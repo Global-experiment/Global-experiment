@@ -10,6 +10,8 @@ the type scale is 14/18 body, 16/20 lead, 12/14 meta. The full measurement
 log is in [design-fidelity.md](../design-fidelity.md). The typeface remains
 unconfirmed.
 
+**Amended (2026-12-18):** the typeface is Inter, loaded with `next/font` (`src/app/layout.tsx`); the system-font stack and the "no font yet" alternative below no longer apply. The colour tokens are `surface-base`, `text-primary`, `text-muted`, `line` and `line-strong` in `src/app/globals.css`, which also holds a light theme beside the dark one. That file is the reference for every value. The text below is kept as the record.
+
 ## Context
 
 A design audit of the approved Figma v0.1 file (pixel-sampled colors, not
