@@ -1,8 +1,8 @@
 import request from "supertest";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLOCK } from "../common/clock/clock.js";
 import { createTestApp, type TestApp } from "../testing/test-app.js";
-import { emptyDay, MATOMO_REPORTS, MatomoError, type MatomoDay, type MatomoReports } from "./matomo-reports.js";
+import { emptyDay, HttpMatomoReports, MATOMO_DAILY_REPORTS, MATOMO_REPORTS, MatomoError, type MatomoDay, type MatomoReports } from "./matomo-reports.js";
 
 const now = new Date("2026-12-15T09:00:00Z");
 
@@ -11,6 +11,7 @@ describe("public Statistics (HTTP): the Matomo source", () => {
   afterEach(async () => {
     await t?.close();
     t = undefined;
+    vi.unstubAllGlobals();
   });
 
   const boot = async (reports: MatomoReports) => {
@@ -29,6 +30,31 @@ describe("public Statistics (HTTP): the Matomo source", () => {
     const res = await overview(app);
     expect(res.body.sources).toEqual({ matomo: { status: "ok", dataThrough: "2026-12-15" } });
     expect(res.body.traffic.visits).toEqual({ status: "ok", value: 3, unit: "count" });
+  });
+
+  it("reads Matomo 6.0.0's real answer through the HTTP client: daily totals as one-row lists, [] for an empty day", async () => {
+    // The shape production's Matomo 6.0.0 answers for a day range with flat=1 (2026-12-18).
+    const answer = MATOMO_DAILY_REPORTS.map(({ method }) => {
+      if (method === "VisitsSummary.get") return { "2026-12-14": [], "2026-12-15": [{ nb_visits: 2, nb_actions: 4, nb_actions_per_visit: 2 }] };
+      if (method === "Actions.get") return { "2026-12-14": [], "2026-12-15": [{ nb_pageviews: 4, nb_uniq_pageviews: 2 }] };
+      if (method === "VisitFrequency.get") return { "2026-12-14": [], "2026-12-15": [{ nb_visits_new: 1, nb_visits_returning: 1 }] };
+      if (method === "UserCountry.getCountry") return { "2026-12-14": [], "2026-12-15": [{ label: "France", code: "fr", nb_visits: 2 }] };
+      return { "2026-12-14": [], "2026-12-15": [] };
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } })),
+    );
+    const app = await boot(new HttpMatomoReports({ url: "https://stats.example.org", siteId: 1, tokenAuth: "0123456789abcdef0123456789abcdef" }));
+    const res = await overview(app);
+    expect(res.body.sources).toEqual({ matomo: { status: "ok", dataThrough: "2026-12-15" } });
+    expect(res.body.traffic).toMatchObject({
+      visits: { status: "ok", value: 2, unit: "count" },
+      pageViews: { status: "ok", value: 4, unit: "count" },
+      pagesPerVisit: { status: "ok", value: 2, unit: "decimal" },
+    });
+    // Two visits from one country: under the small-number rule.
+    expect(res.body.context.topCountry).toMatchObject({ status: "suppressed", reason: "below_threshold" });
   });
 
   it("answers with Matomo unavailable, never an error, when Matomo fails", async () => {

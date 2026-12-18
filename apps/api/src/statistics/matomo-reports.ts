@@ -90,6 +90,12 @@ function numbers(source: Record<string, unknown>): Record<string, number> {
   return metrics;
 }
 
+/** A metric report's day: an object, or with `flat=1` a one-row array (Matomo 6.0.0); `[]` is a day without data. */
+function metrics(value: unknown): Record<string, number> {
+  const source: unknown = Array.isArray(value) ? value[0] : value;
+  return isRecord(source) ? numbers(source) : {};
+}
+
 function rows(value: unknown): MatomoRow[] {
   if (!Array.isArray(value)) return [];
   return value.filter(isRecord).map((row) => ({
@@ -167,7 +173,7 @@ export class HttpMatomoReports implements MatomoReports {
       for (const [date, value] of Object.entries(report)) {
         const day = days.get(date);
         if (!day) continue;
-        if (METRICS_KEYS.includes(key)) day[key as MetricsKey] = isRecord(value) ? numbers(value) : {};
+        if (METRICS_KEYS.includes(key)) day[key as MetricsKey] = metrics(value);
         else day[key as RowsKey] = rows(value);
       }
     });
