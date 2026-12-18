@@ -11,6 +11,8 @@ system becomes two deployables. Builds on [002](./002-postgresql-supabase-infras
 (ADR [020](./020-native-home-and-documentation.md), 2026-11-05); nothing
 reads Notion at runtime any more.
 
+**Amended (2026-12-18):** there is no `/api/public/*` prefix. The public routes are `/api/cms`, `/api/donations`, `/api/feedback`, `/api/statistics`, `/api/stripe` and `/api/treasury`; the admin routes stay under `/api/admin/*`. The `packages/contracts` workspace has not been created.
+
 ## Context
 
 The agreed target architecture moves operational data (People,

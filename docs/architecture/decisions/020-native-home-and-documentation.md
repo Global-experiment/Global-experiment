@@ -5,6 +5,8 @@
 Accepted — 2026-11-04 (Delivery 6; OPS-26, OPS-27, OPS-28). Supersedes
 ADR 003; amends ADR 009. The editor is ADR 019.
 
+**Amended (2026-12-18):** the one-time import ran on production on 2026-11-05 and was then removed from the code (commit `d4535bd`), as the Context section says; the Consequences line about keeping it is past.
+
 ## Context
 
 Home and Documentation were read live from Notion (ADR 003, 009). The

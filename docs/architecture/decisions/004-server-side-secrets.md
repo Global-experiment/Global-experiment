@@ -4,6 +4,8 @@
 
 Accepted
 
+**Amended (2026-12-18):** `src/shared/config/env.ts` no longer exists. The API validates its settings at start-up with one Zod schema in `apps/api/src/common/config/env.ts`; the website reads its few server-only variables where it uses them (`src/shared/config/adminApi.ts`, `src/app/api/revalidate/route.ts`). The rule is unchanged: no secret reaches the browser or the repository. The text below is kept as the record.
+
 ## Context
 
 The Global Experiment repository is public. No credential (Notion token,

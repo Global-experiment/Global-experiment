@@ -9,6 +9,8 @@ Accepted (2026-10-30), Delivery 3. Decided by the client on 2026-10-23
 no longer refuse a row (OPS-153); the Treasury delete of the Consequences
 was withdrawn by decision 017 (archive only).
 
+**Amended (2026-12-18):** two consequences below no longer hold. Home and Documentation are native since ADR [020](./020-native-home-and-documentation.md) (2026-11-05), and nothing reads Notion at run time, the website included. The taxonomy (Expertise, Fields, Domains) has its admin editor.
+
 ## Context
 
 Until now every Notion-backed table had an importer (Taxonomy, People and

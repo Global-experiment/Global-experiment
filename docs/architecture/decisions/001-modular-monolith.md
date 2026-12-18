@@ -4,6 +4,8 @@
 
 Accepted
 
+**Amended (2026-12-18):** the system has been two deployables since ADR [013](./013-nestjs-native-api.md): the Next.js site and the NestJS API. There is no `src/integrations/` folder; provider code sits in its API module (`apps/api/src/stripe/`, `apps/api/src/feedback/qualification/`, `apps/api/src/statistics/`). The text below is kept as the record.
+
 ## Context
 
 Global Experiment v0.1 needs several public-facing features (Home,

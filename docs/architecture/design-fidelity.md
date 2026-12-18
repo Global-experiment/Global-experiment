@@ -103,8 +103,11 @@ regenerated from the Sharp source.
 | Light/dark preview | `light_mode` / `dark_mode` | Home theme toggle — not a Figma element, see below |
 | Home (success pages, not built) | `home` | reserved |
 
-Path data is generated verbatim from `@material-design-icons/svg/sharp` into
-`src/shared/ui/icons.tsx` (Apache-2.0). Glyph size: 16px everywhere —
+**Amended 2026-12-18:** the path data in `src/shared/ui/icons.tsx` is taken
+from the project's Figma export; glyphs Figma doesn't have stay Material
+Symbols Sharp (Apache-2.0). New icons follow AGENTS.md: the project's Figma
+assets in `public/assets/icons/figma/`, or an official Material Symbol added
+with `npm run icons:add`. Glyph size: 16px everywhere —
 measured from glyph ink on figma.pdf (2026-10-02 export) for button icons
 (p1, p4), header back/share/overflow (p15), search (p15), accordion chevron
 (p15), expanded-row share (p15), sheet close (p4) and checkbox (p23). Each

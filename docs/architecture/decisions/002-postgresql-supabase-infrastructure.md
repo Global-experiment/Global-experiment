@@ -4,6 +4,8 @@
 
 Accepted
 
+**Superseded in part (2026-12-18):** production does not use Supabase. The database is PostgreSQL 17 on the project's own server ([overview](../overview.md)). The rest of the decision holds: only a standard connection string (`DATABASE_URL`), Drizzle and versioned SQL migrations, no Supabase SDK. The text below is kept as the record.
+
 ## Context
 
 The project needs a durable relational system of record for application

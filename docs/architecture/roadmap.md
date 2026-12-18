@@ -1,6 +1,8 @@
 # Roadmap — what is built, and the order of work
 
-Status: **current** (updated 2026-11-19, OPS-104). First written on
+Status: **current** (updated 2026-11-19, OPS-104; amended 2026-12-18:
+Feedbacks and issues, the consent banner and Statistics are live, Matomo
+chosen). First written on
 2026-10-15. Architecture: [overview.md](./overview.md). Schema and
 migrations: [data-model.md](./data-model.md).
 
@@ -37,10 +39,13 @@ Legend:
 | Field validation when a field is left (OPS-70) | — | Every edit form; rules shared by the site and the API | Join and set-password forms |
 | Permission rules across modules (OPS-158) | — | Service-level checks, refusals recorded in History, Archive hidden where the role can't publish | — |
 | An invited account can be deactivated (OPS-158) | 0018 | Accounts | — |
+| Feedbacks and issues (ADR 023) | 0019–0025 | Feedbacks and issues: list, record, qualification, Archived view | Send feedback, Report issue |
+| AI qualification (ADR 025), deployed and off | 0021, 0022 | Suggestions shown only when switched on | — |
+| Data-collection consent banner and public Statistics (ADR 026) | — | — | The "Data collection" banner, `/statistics` |
 | Contributor guide and icon command | — | `CONTRIBUTING.md`, `AGENTS.md`, `npm run icons:add` (official Material Symbols, cleaned) | — |
 
-Public site shells, not connected yet: Waitlist, Send feedback, Report
-issue, Contribute.
+Public site shells, not connected yet: Waitlist, Contribute (Send
+feedback and Report issue are live since 2026-12-01).
 
 **On hold:** People and Organizations. Their data, tables and migrations
 don't change until the client lifts the hold.
@@ -266,7 +271,8 @@ for client_.
 - **Q10 — Permission levels.** Notion stores free text; is there a fixed
   list (e.g. Viewer, Editor, Admin, Owner) per service? _Waiting for client._
 - **Q13 — Analytics tool:** Plausible or Matomo (the documentation and
-  older records disagree)? _Waiting for client._
+  older records disagree)? **Decided:** Matomo, self-hosted, only after
+  the visitor accepts (ADR [026](./decisions/026-public-statistics.md)).
 - **Q14 — Error tracking:** add self-hosted GlitchTip, or logs only? _Waiting for client._
 
 **Designs without a module yet**
@@ -276,7 +282,8 @@ for client_.
 - **Q36 — Energy and consent.** The designs show a per-page energy sheet
   (Wh, CO₂, data, renewables, ~50 metrics) and a "Data collection" consent
   banner. v0.1 or later? The consent banner depends on the analytics tool
-  (Q13: a cookieless tool needs none). _Waiting for client._
+  (Q13: a cookieless tool needs none). **Decided for the banner:** built
+  and live since 2026-12-14 (ADR 026). The energy sheet: _Waiting for client._
 - **Q37 — Expense links.** Figma links expenses to a roadmap item
   ("Part of Roadmap Initiation") and shows tags like Bug / Security /
   Platform. Roadmap items don't exist in v0.1 — confirm this is v1.0. _Waiting for client._
