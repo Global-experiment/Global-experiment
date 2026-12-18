@@ -87,6 +87,33 @@ describe("HttpMatomoReports", () => {
     expect(days.get("2026-12-09")).toMatchObject({ summary: {}, countries: [], devices: [] });
   });
 
+  it("reads the daily totals in Matomo 6.0.0's list shape (flat=1: one row per day, [] when empty)", async () => {
+    // Matomo 6.0.0's real answer for a day range with flat=1 (production, 2026-12-18).
+    matomoAnswers(
+      bulkAnswer((method) => {
+        if (method === "VisitsSummary.get") {
+          return {
+            "2026-12-08": [{ nb_uniq_visitors: 1, nb_users: 0, nb_visits: 2, nb_actions: 4, bounce_rate: "0%", nb_actions_per_visit: 2 }],
+            "2026-12-09": [],
+          };
+        }
+        if (method === "Actions.get") return { "2026-12-08": [{ nb_pageviews: 4, nb_uniq_pageviews: 2, hits: 4 }], "2026-12-09": [] };
+        if (method === "VisitFrequency.get") return { "2026-12-08": [{ nb_visits_new: 1, nb_visits_returning: 1 }], "2026-12-09": [] };
+        if (method === "UserCountry.getCountry") return { "2026-12-08": [{ label: "France", code: "fr", nb_visits: 2 }], "2026-12-09": [] };
+        return { "2026-12-08": [], "2026-12-09": [] };
+      }),
+    );
+    const days = await new HttpMatomoReports(CONFIG).fetchDays(RANGE);
+
+    expect(days.get("2026-12-08")).toMatchObject({
+      summary: { nb_visits: 2, nb_actions: 4, nb_actions_per_visit: 2 },
+      actions: { nb_pageviews: 4 },
+      frequency: { nb_visits_new: 1, nb_visits_returning: 1 },
+      countries: [{ label: "France", code: "fr", metrics: { nb_visits: 2 } }],
+    });
+    expect(days.get("2026-12-09")).toMatchObject({ summary: {}, actions: {}, frequency: {}, countries: [] });
+  });
+
   it("tells a refused token apart, and never repeats the token in its message", async () => {
     matomoAnswers({ result: "error", message: `Unable to authenticate with the provided token ${TOKEN}. It is either invalid or expired.` });
     const error = await failure(new HttpMatomoReports(CONFIG).fetchDays(RANGE));

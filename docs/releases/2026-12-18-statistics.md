@@ -50,9 +50,8 @@ ADR 026 "Public statistics" and the operations guide for statistics describe
 the data path, the consent rule, the small-number rule and the first day of
 each source.
 
-## Known issue
+## Fixed on 18 December
 
-Since the release, Visits and Page views show 0 and Pages per visit shows
-"No data", although Matomo records the visits: the website misreads one of
-Matomo's answers. Countries are not affected. The figures will be right as
-soon as this is fixed; no data is lost.
+Visits, Page views and Pages per visit showed 0 or "No data" after the
+release because the website misread one of Matomo's answers; they now show
+the recorded visits. No data was lost.
