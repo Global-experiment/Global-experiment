@@ -151,10 +151,12 @@ export function ProfileScreen({ admin }: { admin: AdminPrincipal }) {
     if (draft!.timeZone !== base!.timeZone) body.timeZone = draft!.timeZone || null;
     if (draft!.appearance !== base!.appearance) body.appearance = draft!.appearance;
     try {
-      await adminApi<Profile>("/profile", { method: "PATCH", body });
+      const updated = await adminApi<Profile>("/profile", { method: "PATCH", body });
       guard.release();
+      // The saved profile shows at once: reloading it left a moment where the form showed the old values
+      // and dropped anything typed in it.
+      profile.replace(updated);
       setEdit(null);
-      profile.reload();
       toast("Profile updated");
       router.refresh(); // the user card, appearance and time zone come from the session (layout)
       return true;
