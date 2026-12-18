@@ -46,6 +46,53 @@ migration that removed data: the backup taken in step 3 is restored, then
 the previous commit is deployed; anything written after the release is lost,
 which is why releases are checked right away.
 
+## Daily backups
+
+Besides the backup taken before each release, a scheduled job on the
+production server backs up the database every day at 03:00 UTC:
+
+- **What:** a `pg_dump` of the database in PostgreSQL's custom format, with
+  a SHA-256 checksum file beside it. Settings and keys are never part of it.
+- **Checked:** the job reads the dump back with `pg_restore --list` and
+  fails if it can't.
+- **Kept:** the newest dump of each of the last 14 days, 8 weeks and 12
+  months. The job only ever deletes its own daily dumps and their checksum
+  files; release backups and every other file are left alone.
+- **Visible:** every run writes its result (OK, FAILED or SKIPPED), the
+  file, its size and its checksum to a status file and one log line. The
+  weekly server check also reports whether the last run was OK and how old
+  the newest dump is, and fails if it is 26 hours old or more.
+- **No clash with a release:** while a release runs, the job waits for it to
+  finish (up to 90 minutes, then it skips that day and says so).
+
+## Restoring a backup
+
+Always restore into a new, empty database first, never straight over
+production.
+
+1. **Check the file.** In the backup folder, `sha256sum -c <dump>.sha256`
+   must print `OK`, and `pg_restore --list <dump>` must list the tables.
+2. **Restore into a throwaway database.**
+   ```bash
+   createdb <scratch-db>
+   pg_restore --no-owner --no-acl --exit-on-error --dbname=<scratch-db> <dump>
+   ```
+3. **Compare.** Count the rows of every table in the throwaway database and
+   compare them with production (or with the counts in the backup's record).
+   Then `dropdb <scratch-db>`.
+4. **Only if production itself must go back** (the client decides): stop
+   the services, rename the current database aside with `ALTER DATABASE`
+   (kept until the restore is checked, never dropped), create an empty
+   database owned by the application's database user, restore the
+   dump into it as that user, deploy the commit that matches the backup,
+   start the services and run the release checks (step 6). Anything written
+   after the backup was taken is lost.
+
+To check that backups work without restoring anything, read the latest
+status and log line, or run the same check the weekly server check runs. A
+full restore test (steps 1–3) is worth doing every month and after any
+change to the database or to the backup job.
+
 ## Secrets and settings
 
 Production settings and keys live only on the server, outside the
