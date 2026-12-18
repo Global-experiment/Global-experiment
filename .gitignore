@@ -62,10 +62,6 @@ next-env.d.ts
 # Never commit real design/CMS exports without explicit approval.
 .local/
 
-# local editor and assistant settings (per developer, not project source)
-.claude/
-CLAUDE.md
-
 # client design reference (local only — never commit design exports without approval)
 /figma.pdf
 /design.pdf
